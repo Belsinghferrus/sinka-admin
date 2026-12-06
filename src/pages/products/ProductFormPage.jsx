@@ -24,7 +24,10 @@ import {
   Sparkle,
 } from 'lucide-react';
 import productService from '../../services/product.service.js';
+import categoryService from '../../services/category.service.js';
 import Button from '../../components/ui/Button.jsx';
+import CustomDropdown from '../../components/ui/CustomDropdown.jsx';
+import { useRoomOptions } from '../../hooks/useRoomOptions.js';
 import LoadingIndicator from '../../components/ui/LoadingIndicator.jsx';
 import ProductImageUploader from '../../components/products/ProductImageUploader.jsx';
 import { PRODUCT_CATEGORIES, ROUTES } from '../../constants.js';
@@ -104,7 +107,10 @@ export function ProductFormPage() {
   const [formData, setFormData] = useState({
     name: '',
     slug: '',
-    category: 'sofas',
+    category: '',
+    categoryId: '',
+    subcategoryId: '',
+    rooms: [],
     shortDescription: '',
     description: '',
     price: '',
@@ -134,6 +140,27 @@ export function ProductFormPage() {
   const [error, setError] = useState(null);
   const [fieldErrors, setFieldErrors] = useState({});
   const [autoSlug, setAutoSlug] = useState(!isEditing);
+  const [mainCategories, setMainCategories] = useState([]);
+  const [subcategories, setSubcategories] = useState([]);
+  const [categoryLoading, setCategoryLoading] = useState(true);
+  const [categoryError, setCategoryError] = useState('');
+  const [assignedRooms, setAssignedRooms] = useState([]);
+  const [roomsChanged, setRoomsChanged] = useState(false);
+  const roomOptions = useRoomOptions('active');
+
+  useEffect(() => {
+    let mounted = true;
+    categoryService.getCategories('active').then((data) => {
+      if (!mounted) return;
+      setMainCategories(data.categories || []);
+      setSubcategories(data.subcategories || []);
+    }).catch((err) => {
+      if (mounted) setCategoryError(err.message || 'Failed to load categories.');
+    }).finally(() => {
+      if (mounted) setCategoryLoading(false);
+    });
+    return () => { mounted = false; };
+  }, []);
 
   // ── Load product if editing ─────────────────────────────────────────────────
   useEffect(() => {
@@ -148,13 +175,18 @@ export function ProductFormPage() {
         if (!product) throw new Error('Product not found.');
 
         if (isMounted) {
+          setAssignedRooms(product.roomDetails ?? []);
+          setRoomsChanged(false);
           const specs = product.specifications || {};
           const loadedVariants = Array.isArray(product.variants) ? product.variants : [];
 
           setFormData({
             name: extractString(product.name),
             slug: extractString(product.slug),
-            category: extractString(product.category) || 'sofas',
+            category: extractString(product.category) || '',
+            categoryId: extractString(product.categoryId) || '',
+            subcategoryId: extractString(product.subcategoryId) || '',
+            rooms: product.rooms ?? [],
             shortDescription: extractString(product.shortDescription),
             description: extractString(product.description),
             price: product.price != null ? String(product.price) : '',
@@ -227,12 +259,23 @@ export function ProductFormPage() {
 
   const handleChange = (e) => {
     const { name, value, type, checked } = e.target;
-    const nextVal = type === 'checkbox' ? checked : value;
+    updateField(name, type === 'checkbox' ? checked : value);
+  };
+
+  const updateField = (name, nextVal) => {
 
     setFormData((prev) => {
       const updated = { ...prev, [name]: nextVal };
+      if (name === 'categoryId') {
+        updated.categoryId = nextVal;
+        if (!subcategories.some((sub) => String(sub.parentId) === String(nextVal) && (sub._id || sub.id) === prev.subcategoryId)) {
+          updated.subcategoryId = '';
+        }
+        const main = mainCategories.find((item) => (item._id || item.id) === nextVal);
+        updated.category = main?.slug || '';
+      }
       if (name === 'name' && autoSlug) {
-        updated.slug = slugify(value);
+        updated.slug = slugify(nextVal);
       }
       return updated;
     });
@@ -241,10 +284,12 @@ export function ProductFormPage() {
       setAutoSlug(false);
     }
 
-    if (fieldErrors[name]) {
+    const errorKey = { categoryId: 'category', subcategoryId: 'subcategory' }[name] ?? name;
+    if (fieldErrors[errorKey] || (name === 'categoryId' && fieldErrors.subcategory)) {
       setFieldErrors((prev) => {
         const updated = { ...prev };
-        delete updated[name];
+        delete updated[errorKey];
+        if (name === 'categoryId') delete updated.subcategory;
         return updated;
       });
     }
@@ -339,8 +384,11 @@ export function ProductFormPage() {
       errors.name = 'Product name cannot exceed 200 characters.';
     }
 
-    if (!formData.category) {
-      errors.category = 'Please select a valid category.';
+    if (!formData.categoryId) {
+      errors.category = 'Please select a valid main category.';
+    }
+    if (!formData.subcategoryId) {
+      errors.subcategory = 'Please select a valid subcategory.';
     }
 
     const priceNum = parseCurrencyInput(formData.price);
@@ -457,6 +505,9 @@ export function ProductFormPage() {
         name: extractString(formData.name),
         slug: extractString(formData.slug) || slugify(formData.name),
         category: formData.category,
+        categoryId: formData.categoryId,
+        subcategoryId: formData.subcategoryId,
+        ...(!isEditing || roomsChanged ? { rooms: formData.rooms } : {}),
         shortDescription: extractString(formData.shortDescription),
         description: extractString(formData.description),
         price: parsedPrice,
@@ -526,6 +577,10 @@ export function ProductFormPage() {
       navigate(ROUTES.PRODUCTS);
     } catch (err) {
       console.error('Failed to save product:', err);
+      const roomError = Array.isArray(err.details)
+        ? err.details.find(({ path }) => path === 'rooms' || path?.startsWith('rooms.'))?.message
+        : err.details?.field === 'rooms' ? err.message : undefined;
+      if (roomError) setFieldErrors((current) => ({ ...current, rooms: roomError }));
       let friendlyMessage =
         err.response?.data?.message ||
         err.response?.data?.error?.message ||
@@ -573,6 +628,24 @@ export function ProductFormPage() {
     formData.images[0]?.url;
 
   const currentCategoryObj = PRODUCT_CATEGORIES.find((c) => c.value === formData.category);
+  const matchingSubcategories = subcategories.filter((sub) => String(sub.parentId) === String(formData.categoryId));
+  const placementOptions = new Map(roomOptions.rooms.filter((room) => room.isActive).map((room) => [
+    room._id, { value: room._id, label: room.name },
+  ]));
+  for (const id of formData.rooms) {
+    if (placementOptions.has(id)) continue;
+    const room = assignedRooms.find((item) => item._id === id);
+    const label = room ? `${room.name}${room.isActive === false ? ' (Inactive)' : ''}` : `Unavailable room (${id})`;
+    placementOptions.set(id, { value: id, label, disabled: room?.isActive !== true });
+  }
+  const categoryOptions = mainCategories.map((category) => ({ value: category._id || category.id, label: category.name }));
+  const subcategoryOptions = matchingSubcategories.map((sub) => ({ value: sub._id || sub.id, label: sub.name }));
+  if (isEditing && formData.categoryId && !categoryOptions.some(({ value }) => value === formData.categoryId)) {
+    categoryOptions.unshift({ value: formData.categoryId, label: currentCategoryObj?.label || formData.category || 'Current category', disabled: true });
+  }
+  if (isEditing && formData.subcategoryId && !subcategoryOptions.some(({ value }) => value === formData.subcategoryId)) {
+    subcategoryOptions.unshift({ value: formData.subcategoryId, label: 'Current subcategory', disabled: true });
+  }
 
   const displayStock = activeVariant ? Number(activeVariant.stock) : Number(formData.stock);
   const isOutOfStock = displayStock <= 0;
@@ -701,24 +774,65 @@ export function ProductFormPage() {
 
               {/* Category & Slug Row */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {/* Category */}
+                {/* Main category */}
                 <div>
-                  <label htmlFor="category" className="block text-xs font-semibold text-stone-700 mb-1">
-                    Furniture Category <span className="text-red-500">*</span>
-                  </label>
-                  <select
-                    id="category"
-                    name="category"
-                    value={formData.category}
-                    onChange={handleChange}
-                    className="w-full px-2.5 py-1.5 text-xs bg-white border border-stone-300 rounded-lg focus:outline-none focus:ring-1 focus:ring-brand-primary text-stone-900"
-                  >
-                    {PRODUCT_CATEGORIES.map((cat) => (
-                      <option key={cat.value} value={cat.value}>
-                        {cat.label}
-                      </option>
-                    ))}
-                  </select>
+                  <CustomDropdown
+                    id="categoryId"
+                    name="categoryId"
+                    label="Main Category"
+                    value={formData.categoryId}
+                    onChange={(nextValue) => updateField('categoryId', nextValue)}
+                    isLoading={categoryLoading}
+                    options={[{ value: '', label: 'Select main category' }, ...categoryOptions]}
+                    placeholder="Select main category"
+                    error={categoryError || fieldErrors.category}
+                    required
+                    searchable
+                  />
+                </div>
+
+                {/* Subcategory */}
+                <div>
+                  <CustomDropdown
+                    id="subcategoryId"
+                    name="subcategoryId"
+                    label="Subcategory"
+                    value={formData.subcategoryId}
+                    onChange={(nextValue) => updateField('subcategoryId', nextValue)}
+                    isLoading={categoryLoading}
+                    disabled={!formData.categoryId || !matchingSubcategories.length}
+                    options={[{ value: '', label: 'Select subcategory' }, ...subcategoryOptions]}
+                    placeholder="Select subcategory"
+                    error={fieldErrors.subcategory}
+                    required
+                    searchable
+                  />
+                  {!categoryLoading && formData.categoryId && !matchingSubcategories.length && (
+                    <span className="text-[10px] text-amber-700">No active subcategories. <Link to="/categories" className="underline">Manage categories</Link></span>
+                  )}
+                </div>
+
+                <div className="sm:col-span-2">
+                  <CustomDropdown
+                    id="room-placement"
+                    label="Room Placement"
+                    description="Select all rooms where this product is suitable."
+                    placeholder="Select rooms"
+                    emptyMessage={placementOptions.size ? 'No rooms match your search.' : 'No active rooms available.'}
+                    value={formData.rooms}
+                    options={[...placementOptions.values()]}
+                    multiple
+                    searchable
+                    clearable
+                    disabled={isSubmitting}
+                    isLoading={roomOptions.loading}
+                    error={fieldErrors.rooms || roomOptions.error}
+                    onChange={(rooms) => {
+                      setRoomsChanged(true);
+                      updateField('rooms', rooms);
+                    }}
+                  />
+                  {roomOptions.error && <Button variant="outline" size="sm" className="mt-2" onClick={roomOptions.retry}>Retry rooms</Button>}
                 </div>
 
                 {/* Slug */}
@@ -1338,18 +1452,19 @@ export function ProductFormPage() {
                                   Variant Image:
                                 </label>
                                 {formData.images.length > 0 ? (
-                                  <select
+                                  <CustomDropdown
+                                    aria-label={`Variant ${index + 1} image`}
+                                    className="w-full max-w-[240px]"
                                     value={v.image || ''}
-                                    onChange={(e) => handleVariantChange(index, 'image', e.target.value)}
-                                    className="px-2 py-0.5 text-xs bg-white border border-stone-300 rounded focus:outline-none focus:ring-1 focus:ring-brand-primary text-stone-800 max-w-[200px] truncate"
-                                  >
-                                    <option value="">Use Primary Product Cover</option>
-                                    {formData.images.map((img, imgIdx) => (
-                                      <option key={img.key || imgIdx} value={img.url}>
-                                        Image {imgIdx + 1} {imgIdx === 0 ? '(Cover)' : ''}
-                                      </option>
-                                    ))}
-                                  </select>
+                                    onChange={(nextValue) => handleVariantChange(index, 'image', nextValue)}
+                                    options={[
+                                      { value: '', label: 'Use Primary Product Cover' },
+                                      ...formData.images.map((img, imgIdx) => ({
+                                        value: img.url,
+                                        label: `Image ${imgIdx + 1}${imgIdx === 0 ? ' (Cover)' : ''}`,
+                                      })),
+                                    ]}
+                                  />
                                 ) : (
                                   <span className="text-[10px] text-stone-400">
                                     Upload images above to assign

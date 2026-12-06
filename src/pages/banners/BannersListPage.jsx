@@ -27,6 +27,7 @@ import bannerService from '../../services/banner.service.js';
 import Button from '../../components/ui/Button.jsx';
 import LoadingIndicator from '../../components/ui/LoadingIndicator.jsx';
 import BannerPreviewModal from '../../components/banners/BannerPreviewModal.jsx';
+import { getBannerContent, getVisibleBannerButtons } from '../../components/banners/bannerContent.js';
 import { ROUTES } from '../../constants.js';
 
 export function BannersListPage() {
@@ -109,7 +110,7 @@ export function BannersListPage() {
       );
       setFeedback({
         type: 'success',
-        message: `Banner "${banner.title || 'Image Banner #' + (banner.sortOrder ?? 0)}" is now ${newStatus ? 'active' : 'inactive'}.`,
+        message: `Banner "${getBannerContent(banner).headingLine1 || 'Banner #' + (banner.sortOrder ?? 0)}" is now ${newStatus ? 'active' : 'inactive'}.`,
       });
       setTimeout(() => setFeedback(null), 4000);
     } catch (err) {
@@ -461,6 +462,9 @@ export function BannersListPage() {
                 {banners.map((banner, index) => {
                   const bannerId = banner.id || banner._id;
                   const isActioning = actionInProgress === bannerId;
+                  const content = getBannerContent(banner);
+                  const heading = [content.headingLine1, content.headingLine2, content.highlightedText].filter(Boolean).join(' ');
+                  const buttons = getVisibleBannerButtons(content);
 
                   return (
                     <tr
@@ -480,7 +484,7 @@ export function BannersListPage() {
                                 : 'text-stone-500 hover:text-stone-900 hover:bg-stone-200/60 cursor-pointer'
                             }`}
                             title="Move Up in Carousel"
-                            aria-label={`Move ${banner.title} up`}
+                            aria-label={`Move ${heading || 'banner'} up`}
                           >
                             <ChevronUp className="w-4 h-4" />
                           </button>
@@ -497,7 +501,7 @@ export function BannersListPage() {
                                 : 'text-stone-500 hover:text-stone-900 hover:bg-stone-200/60 cursor-pointer'
                             }`}
                             title="Move Down in Carousel"
-                            aria-label={`Move ${banner.title} down`}
+                            aria-label={`Move ${heading || 'banner'} down`}
                           >
                             <ChevronDown className="w-4 h-4" />
                           </button>
@@ -514,7 +518,7 @@ export function BannersListPage() {
                           {banner.image ? (
                             <img
                               src={banner.image}
-                              alt={banner.altText || banner.title}
+                              alt={banner.altText || heading}
                               className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                               onError={(e) => {
                                 e.currentTarget.style.display = 'none';
@@ -534,21 +538,21 @@ export function BannersListPage() {
                       {/* Headline & Eyebrow */}
                       <td className="py-3 px-4 align-middle">
                         <div className="space-y-1">
-                          {banner.eyebrow && (
+                          {content.showTextOverlay && content.eyebrow && (
                             <span className="inline-block text-[10px] uppercase font-bold tracking-wider text-brand-primary bg-amber-50 px-1.5 py-0.5 rounded">
-                              {banner.eyebrow}
+                              {content.eyebrow}
                             </span>
                           )}
                           <div className="font-heading font-semibold text-stone-900 line-clamp-1">
-                            {banner.title || (
+                            {content.showTextOverlay && heading ? heading : (
                               <span className="italic text-stone-400 font-normal text-xs">
-                                Pure Image Banner (No text overlay)
+                                {content.showTextOverlay ? 'No heading' : 'Image-only banner'}
                               </span>
                             )}
                           </div>
-                          {banner.subtitle && (
+                          {content.showTextOverlay && content.description && (
                             <p className="text-xs text-stone-500 line-clamp-1 max-w-md">
-                              {banner.subtitle}
+                              {content.description}
                             </p>
                           )}
                         </div>
@@ -556,28 +560,20 @@ export function BannersListPage() {
 
                       {/* CTA Button & URL */}
                       <td className="py-3 px-4 align-middle">
-                        {banner.ctaText ? (
-                          <div className="space-y-1">
-                            <span className="inline-flex items-center text-xs font-medium text-stone-800 bg-stone-100 px-2 py-0.5 rounded">
-                              {banner.ctaText}
-                            </span>
-                            <div className="text-[11px] text-stone-400 font-mono truncate max-w-44 flex items-center">
-                              <span className="truncate">{banner.ctaLink || '/shop'}</span>
-                              {banner.ctaLink && (
-                                <a
-                                  href={banner.ctaLink}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className="ml-1 text-stone-400 hover:text-stone-600 shrink-0"
-                                >
-                                  <ExternalLink className="w-2.5 h-2.5" />
+                        {buttons.length ? buttons.map(({ key, label, link }) => (
+                          <div key={key} className="mb-2 last:mb-0">
+                            <div className="text-xs font-medium text-stone-800">{label}</div>
+                            <div className="flex max-w-44 items-center gap-1 font-mono text-[11px] text-stone-500">
+                              <span className="truncate" title={link}>{link}</span>
+                              {!link.startsWith('/') && (
+                                <a href={link} target="_blank" rel="noopener noreferrer" aria-label={label + ' destination'}
+                                  className="shrink-0 hover:text-stone-700">
+                                  <ExternalLink className="h-2.5 w-2.5" />
                                 </a>
                               )}
                             </div>
                           </div>
-                        ) : (
-                          <span className="text-stone-400 text-xs italic">— None —</span>
-                        )}
+                        )) : <span className="text-xs italic text-stone-400">None</span>}
                       </td>
 
                       {/* Schedule status */}
@@ -617,7 +613,7 @@ export function BannersListPage() {
                             onClick={() => setPreviewBanner(banner)}
                             className="p-1.5 text-stone-400 hover:text-stone-700 hover:bg-stone-100 rounded-md transition-colors cursor-pointer"
                             title="Preview Storefront Carousel Slide"
-                            aria-label={`Preview ${banner.title}`}
+                            aria-label={`Preview ${heading || 'banner'}`}
                           >
                             <Eye className="w-4 h-4" />
                           </button>
@@ -627,7 +623,7 @@ export function BannersListPage() {
                             to={ROUTES.BANNERS_EDIT.replace(':id', bannerId)}
                             className="p-1.5 text-stone-400 hover:text-brand-primary hover:bg-stone-100 rounded-md transition-colors"
                             title="Edit Banner Configuration"
-                            aria-label={`Edit ${banner.title}`}
+                            aria-label={`Edit ${heading || 'banner'}`}
                           >
                             <Edit2 className="w-4 h-4" />
                           </Link>
@@ -638,7 +634,7 @@ export function BannersListPage() {
                             onClick={() => setDeleteCandidate(banner)}
                             className="p-1.5 text-stone-400 hover:text-red-600 hover:bg-red-50 rounded-md transition-colors cursor-pointer"
                             title="Delete Banner"
-                            aria-label={`Delete ${banner.title}`}
+                            aria-label={`Delete ${heading || 'banner'}`}
                           >
                             <Trash2 className="w-4 h-4" />
                           </button>
@@ -711,7 +707,7 @@ export function BannersListPage() {
                 <p className="text-xs text-stone-500 mt-1">
                   Are you sure you want to permanently delete the banner{' '}
                   <strong className="text-stone-800 font-medium">
-                    "{deleteCandidate.title || 'Image Banner #' + (deleteCandidate.sortOrder ?? 0)}"
+                    "{getBannerContent(deleteCandidate).headingLine1 || 'Banner #' + (deleteCandidate.sortOrder ?? 0)}"
                   </strong>?
                 </p>
                 <p className="text-[11px] text-stone-400 mt-2">

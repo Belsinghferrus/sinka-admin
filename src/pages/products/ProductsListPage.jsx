@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Package,
@@ -14,13 +14,15 @@ import {
   Sparkles,
   ChevronLeft,
   ChevronRight,
-  ArrowUpDown,
   X,
   Image as ImageIcon,
   RotateCcw,
 } from 'lucide-react';
 import productService from '../../services/product.service.js';
+import categoryService from '../../services/category.service.js';
 import Button from '../../components/ui/Button.jsx';
+import CustomDropdown from '../../components/ui/CustomDropdown.jsx';
+import { useRoomOptions } from '../../hooks/useRoomOptions.js';
 import LoadingIndicator from '../../components/ui/LoadingIndicator.jsx';
 import ProductDetailModal from '../../components/products/ProductDetailModal.jsx';
 import { PRODUCT_CATEGORIES, ROUTES } from '../../constants.js';
@@ -36,8 +38,17 @@ export function ProductsListPage() {
   const [search, setSearch] = useState('');
   const [appliedSearch, setAppliedSearch] = useState('');
   const [category, setCategory] = useState('all');
+  const [categoryId, setCategoryId] = useState('all');
+  const [subcategoryId, setSubcategoryId] = useState('all');
+  const [roomId, setRoomId] = useState('all');
+  const roomOptions = useRoomOptions('all');
+  const [mainCategories, setMainCategories] = useState([]);
+  const [subcategories, setSubcategories] = useState([]);
   const [statusFilter, setStatusFilter] = useState('all'); // 'all' | 'active' | 'inactive' | 'featured'
   const [sort, setSort] = useState('createdAt:desc');
+  const catalogueRequest = useRef(null);
+  const hasFilters = Boolean(appliedSearch || categoryId !== 'all' || subcategoryId !== 'all'
+    || roomId !== 'all' || statusFilter !== 'all' || sort !== 'createdAt:desc');
 
   // Deletion modal state
   const [deleteCandidate, setDeleteCandidate] = useState(null);
@@ -49,8 +60,20 @@ export function ProductsListPage() {
   // Feedback banner
   const [feedback, setFeedback] = useState(null);
 
+  const matchingSubcategories = subcategories.filter((sub) => String(sub.parentId) === String(categoryId));
+
+  useEffect(() => {
+    categoryService.getCategories('all').then((data) => {
+      setMainCategories(data.categories || []);
+      setSubcategories(data.subcategories || []);
+    }).catch(() => {});
+  }, []);
+
   const fetchProducts = useCallback(
     async (page = 1) => {
+      catalogueRequest.current?.abort();
+      const request = new AbortController();
+      catalogueRequest.current = request;
       setIsLoading(true);
       setError(null);
       try {
@@ -66,24 +89,29 @@ export function ProductsListPage() {
           limit: 10,
           search: appliedSearch,
           category,
+          categoryId,
+          subcategoryId,
+          roomId,
           isActive: isActiveParam,
           isFeatured: isFeaturedParam,
           sort,
-        });
+        }, request.signal);
 
+        if (request.signal.aborted) return;
         setProducts(data.products);
         setMeta(data.meta);
       } catch (err) {
-        setError(err.message || 'Failed to load catalogue products.');
+        if (!request.signal.aborted) setError(err.message || 'Failed to load catalogue products.');
       } finally {
-        setIsLoading(false);
+        if (!request.signal.aborted) setIsLoading(false);
       }
     },
-    [appliedSearch, category, statusFilter, sort]
+    [appliedSearch, category, categoryId, subcategoryId, roomId, statusFilter, sort]
   );
 
   useEffect(() => {
     fetchProducts(1);
+    return () => catalogueRequest.current?.abort();
   }, [fetchProducts]);
 
   const handleSearchSubmit = (e) => {
@@ -95,6 +123,9 @@ export function ProductsListPage() {
     setSearch('');
     setAppliedSearch('');
     setCategory('all');
+    setCategoryId('all');
+    setSubcategoryId('all');
+    setRoomId('all');
     setStatusFilter('all');
     setSort('createdAt:desc');
   };
@@ -208,7 +239,7 @@ export function ProductsListPage() {
         {/* Search & Selectors */}
         <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
           {/* Search Input */}
-          <form onSubmit={handleSearchSubmit} className="sm:col-span-5 relative">
+          <form onSubmit={handleSearchSubmit} className="sm:col-span-11 relative">
             <input
               type="text"
               value={search}
@@ -232,41 +263,7 @@ export function ProductsListPage() {
             )}
           </form>
 
-          {/* Category Dropdown */}
-          <div className="sm:col-span-3">
-            <select
-              value={category}
-              onChange={(e) => setCategory(e.target.value)}
-              className="w-full px-3 py-2 text-xs sm:text-sm border border-stone-300 rounded-md bg-white shadow-2xs focus:outline-none focus:ring-2 focus:ring-brand-primary/20 focus:border-brand-primary"
-              aria-label="Filter by category"
-            >
-              <option value="all">All Categories</option>
-              {PRODUCT_CATEGORIES.map((cat) => (
-                <option key={cat.value} value={cat.value}>
-                  {cat.label}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {/* Sort Dropdown */}
-          <div className="sm:col-span-3">
-            <select
-              value={sort}
-              onChange={(e) => setSort(e.target.value)}
-              className="w-full px-3 py-2 text-xs sm:text-sm border border-stone-300 rounded-md bg-white shadow-2xs focus:outline-none focus:ring-2 focus:ring-brand-primary/20 focus:border-brand-primary"
-              aria-label="Sort products"
-            >
-              <option value="createdAt:desc">Newest First</option>
-              <option value="price:asc">Price: Low to High</option>
-              <option value="price:desc">Price: High to Low</option>
-              <option value="stock:asc">Stock: Low to High</option>
-              <option value="name:asc">Name: A to Z</option>
-            </select>
-          </div>
-
-          {/* Clear Filters Button */}
-          {(appliedSearch || category !== 'all' || statusFilter !== 'all' || sort !== 'createdAt:desc') && (
+          {hasFilters && (
             <div className="sm:col-span-1 flex items-center">
               <button
                 type="button"
@@ -279,6 +276,76 @@ export function ProductsListPage() {
               </button>
             </div>
           )}
+
+          {/* Category Dropdown */}
+          <div className="sm:col-span-3">
+            <CustomDropdown
+              aria-label="Filter by category"
+              value={categoryId}
+              searchable
+              options={[
+                { value: 'all', label: 'All Categories' },
+                ...mainCategories.map((cat) => ({ value: cat._id || cat.id, label: cat.name })),
+              ]}
+              onChange={(nextId) => {
+                setCategoryId(nextId);
+                if (!subcategories.some((sub) => (sub._id || sub.id) === subcategoryId && String(sub.parentId) === String(nextId))) {
+                  setSubcategoryId('all');
+                }
+                const selected = mainCategories.find((item) => (item._id || item.id) === nextId);
+                setCategory(selected?.slug || 'all');
+              }}
+            />
+          </div>
+
+          <div className="sm:col-span-3">
+            <CustomDropdown
+              aria-label="Filter by subcategory"
+              value={subcategoryId}
+              onChange={setSubcategoryId}
+              disabled={categoryId === 'all' || !matchingSubcategories.length}
+              searchable
+              options={[
+                { value: 'all', label: 'All Subcategories' },
+                ...matchingSubcategories.map((sub) => ({ value: sub._id || sub.id, label: sub.name })),
+              ]}
+            />
+          </div>
+
+          <div className="sm:col-span-3">
+            <CustomDropdown
+              aria-label="Filter by room"
+              value={roomId}
+              onChange={setRoomId}
+              isLoading={roomOptions.loading}
+              error={roomOptions.error}
+              searchable
+              options={[
+                { value: 'all', label: 'All Rooms' },
+                ...roomOptions.rooms.map((room) => ({
+                  value: room._id, label: `${room.name}${room.isActive ? '' : ' (Inactive)'}`,
+                })),
+              ]}
+            />
+            {roomOptions.error && <Button size="sm" variant="outline" className="mt-2" onClick={roomOptions.retry}>Retry rooms</Button>}
+          </div>
+
+          {/* Sort Dropdown */}
+          <div className="sm:col-span-3">
+            <CustomDropdown
+              aria-label="Sort products"
+              value={sort}
+              onChange={setSort}
+              options={[
+                { value: 'createdAt:desc', label: 'Newest First' },
+                { value: 'price:asc', label: 'Price: Low to High' },
+                { value: 'price:desc', label: 'Price: High to Low' },
+                { value: 'stock:asc', label: 'Stock: Low to High' },
+                { value: 'name:asc', label: 'Name: A to Z' },
+              ]}
+            />
+          </div>
+
         </div>
       </div>
 
@@ -297,11 +364,11 @@ export function ProductsListPage() {
               No products found
             </h3>
             <p className="text-xs text-stone-500 max-w-sm mx-auto">
-              {appliedSearch || category !== 'all' || statusFilter !== 'all'
+              {hasFilters
                 ? 'Try adjusting your search criteria or resetting the applied filters.'
                 : 'Get started by adding your first furniture product to the catalogue.'}
             </p>
-            {appliedSearch || category !== 'all' || statusFilter !== 'all' ? (
+            {hasFilters ? (
               <button
                 type="button"
                 onClick={handleClearFilters}
@@ -332,8 +399,9 @@ export function ProductsListPage() {
               <tbody className="divide-y divide-stone-100 text-xs">
                 {products.map((product) => {
                   const coverImage = product.thumbnail || product.images?.[0]?.url;
-                  const catObj = PRODUCT_CATEGORIES.find((c) => c.value === product.category);
-                  const catLabel = catObj?.label || product.category;
+                  const catObj = mainCategories.find((c) => (c._id || c.id) === (product.categoryId?._id || product.categoryId));
+                  const subObj = subcategories.find((c) => (c._id || c.id) === (product.subcategoryId?._id || product.subcategoryId));
+                  const catLabel = catObj?.name || subObj?.parentName || product.category || 'Classification required';
                   const hasDiscount = product.originalPrice && product.originalPrice > product.price;
 
                   const isLowStock = product.stock > 0 && product.stock <= 5;
@@ -568,6 +636,8 @@ export function ProductsListPage() {
       {/* Product Detail Modal */}
       <ProductDetailModal
         product={previewProduct}
+        rooms={roomOptions.rooms}
+        roomsLoading={roomOptions.loading}
         isOpen={Boolean(previewProduct)}
         onClose={() => setPreviewProduct(null)}
       />

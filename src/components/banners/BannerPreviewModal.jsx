@@ -11,6 +11,7 @@ import {
   Clock,
 } from 'lucide-react';
 import { BannerHeroPreview } from './BannerHeroPreview.jsx';
+import { getBannerContent, getVisibleBannerButtons } from './bannerContent.js';
 import { ROUTES } from '../../constants.js';
 import Button from '../ui/Button.jsx';
 
@@ -46,11 +47,8 @@ export function BannerPreviewModal({ banner, isOpen, onClose }) {
     scheduleColor = 'bg-emerald-50 text-emerald-700 border-emerald-200';
   }
 
-  const hasEyebrow = Boolean(banner.eyebrow && banner.eyebrow.trim());
-  const hasTitle = Boolean(banner.title && banner.title.trim());
-  const hasSubtitle = Boolean(banner.subtitle && banner.subtitle.trim());
-  const hasCta = Boolean(banner.ctaText && banner.ctaText.trim());
-  const hasTextOverlay = hasEyebrow || hasTitle || hasSubtitle || hasCta;
+  const content = getBannerContent(banner);
+  const buttons = getVisibleBannerButtons(content);
 
   return (
     <div
@@ -74,7 +72,7 @@ export function BannerPreviewModal({ banner, isOpen, onClose }) {
                 Storefront Banner Preview
               </h3>
               <p className="text-[11px] text-stone-500 font-mono">
-                {banner.title || 'Untitled Banner'}
+                {content.headingLine1 || content.headingLine2 || content.highlightedText || 'Untitled Banner'}
               </p>
             </div>
           </div>
@@ -112,24 +110,7 @@ export function BannerPreviewModal({ banner, isOpen, onClose }) {
               </span>
             </div>
 
-            <BannerHeroPreview
-              image={banner.image}
-              altText={banner.altText}
-              showTextOverlay={hasTextOverlay}
-              showEyebrow={hasEyebrow}
-              eyebrow={banner.eyebrow}
-              showTitle={hasTitle}
-              title={banner.title}
-              showSubtitle={hasSubtitle}
-              subtitle={banner.subtitle}
-              showCta={hasCta}
-              ctaText={banner.ctaText}
-              ctaLink={banner.ctaLink}
-              isActive={banner.isActive}
-              sortOrder={banner.sortOrder}
-              showChrome={true}
-              allowViewportToggle={true}
-            />
+            <BannerHeroPreview banner={banner} />
           </div>
 
           {/* Banner Details Grid */}
@@ -163,19 +144,20 @@ export function BannerPreviewModal({ banner, isOpen, onClose }) {
 
             {/* CTA Destination */}
             <div>
-              <span className="text-[11px] font-medium text-stone-500 block mb-1">CTA Destination</span>
-              <div className="flex items-center space-x-1 text-xs text-brand-primary font-mono truncate">
-                <span className="truncate">{banner.ctaLink || '/shop'}</span>
-                {banner.ctaLink && (
-                  <a
-                    href={banner.ctaLink}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-stone-400 hover:text-stone-600 inline-flex items-center shrink-0 ml-1"
-                  >
-                    <ExternalLink className="w-3 h-3" />
-                  </a>
-                )}
+              <span className="text-[11px] font-medium text-stone-500 block mb-1">CTA Destinations</span>
+              <div className="space-y-1 text-xs text-brand-primary">
+                {buttons.map(({ key, label, link }) => (
+                  <div key={key} className="flex min-w-0 items-center gap-1">
+                    <span className="truncate" title={link}>{label}: {link}</span>
+                    {!link.startsWith('/') && (
+                      <a href={link} target="_blank" rel="noopener noreferrer" aria-label={label + ' destination'}
+                        className="shrink-0 text-stone-500 hover:text-stone-700">
+                        <ExternalLink className="h-3 w-3" />
+                      </a>
+                    )}
+                  </div>
+                ))}
+                {!buttons.length && <span className="text-stone-500">None</span>}
               </div>
             </div>
 

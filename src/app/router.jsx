@@ -12,6 +12,8 @@ import BannersListPage from '../pages/banners/BannersListPage.jsx';
 import BannerFormPage from '../pages/banners/BannerFormPage.jsx';
 import ReviewsListPage from '../pages/reviews/ReviewsListPage.jsx';
 import NotFoundPage from '../pages/NotFoundPage.jsx';
+import CategoriesPage from '../pages/categories/CategoriesPage.jsx';
+import RoomsPage from '../pages/rooms/RoomsPage.jsx';
 import ProtectedRoute from '../components/layout/ProtectedRoute.jsx';
 import { ROUTES } from '../constants.js';
 
@@ -46,6 +48,14 @@ export const router = createBrowserRouter([
       {
         path: ROUTES.PRODUCTS,
         element: <ProductsListPage />,
+      },
+      {
+        path: ROUTES.CATEGORIES,
+        element: <CategoriesPage />,
+      },
+      {
+        path: ROUTES.ROOMS,
+        element: <RoomsPage />,
       },
       {
         path: ROUTES.PRODUCTS_NEW,

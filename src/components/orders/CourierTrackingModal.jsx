@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Truck, ExternalLink, X, Info } from 'lucide-react';
 import Button from '../ui/Button.jsx';
+import CustomDropdown from '../ui/CustomDropdown.jsx';
 import { COURIER_PROVIDERS } from '../../constants.js';
 
 /**
@@ -151,24 +152,14 @@ export function CourierTrackingModal({
 
           {/* Courier Provider Select */}
           <div className="space-y-1.5">
-            <label
-              htmlFor="courier-provider"
-              className="block text-xs font-semibold uppercase tracking-wider text-stone-700"
-            >
-              Courier Provider Name <span className="text-red-500">*</span>
-            </label>
-            <select
+            <CustomDropdown
               id="courier-provider"
+              label="Courier Provider Name"
               value={selectedProvider}
-              onChange={(e) => setSelectedProvider(e.target.value)}
-              className="w-full px-3 py-2 text-xs sm:text-sm border border-stone-300 rounded-md bg-white shadow-2xs focus:outline-none focus:ring-2 focus:ring-brand-primary/20 focus:border-brand-primary"
-            >
-              {COURIER_PROVIDERS.map((provider) => (
-                <option key={provider.value} value={provider.value}>
-                  {provider.label}
-                </option>
-              ))}
-            </select>
+              onChange={setSelectedProvider}
+              options={COURIER_PROVIDERS}
+              required
+            />
           </div>
 
           {/* Custom Courier Input if 'Other' selected */}

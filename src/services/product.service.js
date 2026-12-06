@@ -17,6 +17,7 @@ export const productService = {
    * @param {number} [params.limit=10]
    * @param {string} [params.search='']
    * @param {string} [params.category='']
+   * @param {string} [params.roomId='']
    * @param {string} [params.isActive='all'] - 'all' | 'true' | 'false'
    * @param {string} [params.isFeatured='all'] - 'all' | 'true' | 'false'
    * @param {string} [params.sort='createdAt:desc']
@@ -27,17 +28,23 @@ export const productService = {
     limit = 10,
     search = '',
     category = '',
+    categoryId = '',
+    subcategoryId = '',
+    roomId = '',
     isActive = 'all',
     isFeatured = 'all',
     sort = 'createdAt:desc',
-  } = {}) {
+  } = {}, signal) {
     const query = { page, limit, sort };
     if (search && search.trim()) query.search = search.trim();
     if (category && category !== 'all') query.category = category;
+    if (categoryId && categoryId !== 'all') query.categoryId = categoryId;
+    if (subcategoryId && subcategoryId !== 'all') query.subcategoryId = subcategoryId;
+    if (roomId && roomId !== 'all') query.roomId = roomId;
     if (isActive && isActive !== 'all') query.isActive = isActive;
     if (isFeatured && isFeatured !== 'all') query.isFeatured = isFeatured;
 
-    const response = await apiClient.get('/admin/products', { params: query });
+    const response = await apiClient.get('/admin/products', { params: query, ...(signal ? { signal } : {}) });
 
     return {
       products: response.data?.data?.products || [],

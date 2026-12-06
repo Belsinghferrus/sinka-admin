@@ -9,7 +9,6 @@ import {
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
-  ArrowUpDown,
   X,
   Calendar,
   RotateCcw,
@@ -22,6 +21,7 @@ import {
 } from 'lucide-react';
 import orderService from '../../services/order.service.js';
 import Button from '../../components/ui/Button.jsx';
+import CustomDropdown from '../../components/ui/CustomDropdown.jsx';
 import LoadingIndicator from '../../components/ui/LoadingIndicator.jsx';
 import OrderStatusBadge from '../../components/orders/OrderStatusBadge.jsx';
 import PaymentStatusBadge from '../../components/orders/PaymentStatusBadge.jsx';
@@ -261,37 +261,36 @@ export function OrdersListPage() {
 
           {/* Payment Status Dropdown */}
           <div className="sm:col-span-3">
-            <select
-              value={paymentStatusFilter}
-              onChange={(e) => setPaymentStatusFilter(e.target.value)}
-              className="w-full px-3 py-2 text-xs sm:text-sm border border-stone-300 rounded-md bg-white shadow-2xs focus:outline-none focus:ring-2 focus:ring-brand-primary/20 focus:border-brand-primary"
+            <CustomDropdown
               aria-label="Filter by payment status"
-            >
-              <option value="all">All Payment Statuses</option>
-              <option value="PAID">Paid</option>
-              <option value="PENDING">Payment Pending</option>
-              <option value="FAILED">Failed</option>
-              <option value="REFUND_PENDING">Refund Pending</option>
-              <option value="REFUNDED">Refunded</option>
-            </select>
+              value={paymentStatusFilter}
+              onChange={setPaymentStatusFilter}
+              options={[
+                { value: 'all', label: 'All Payment Statuses' },
+                { value: 'PAID', label: 'Paid' },
+                { value: 'PENDING', label: 'Payment Pending' },
+                { value: 'FAILED', label: 'Failed' },
+                { value: 'REFUND_PENDING', label: 'Refund Pending' },
+                { value: 'REFUNDED', label: 'Refunded' },
+              ]}
+            />
           </div>
 
           {/* Sort By Dropdown */}
           <div className="sm:col-span-4 flex items-center space-x-2">
-            <div className="relative flex-1">
-              <select
-                value={sort}
-                onChange={(e) => setSort(e.target.value)}
-                className="w-full pl-8 pr-3 py-2 text-xs sm:text-sm border border-stone-300 rounded-md bg-white shadow-2xs focus:outline-none focus:ring-2 focus:ring-brand-primary/20 focus:border-brand-primary"
+            <div className="min-w-0 flex-1">
+              <CustomDropdown
                 aria-label="Sort orders"
-              >
-                <option value="createdAt:desc">Newest First</option>
-                <option value="createdAt:asc">Oldest First</option>
-                <option value="pricing.totalAmount:desc">Amount: High to Low</option>
-                <option value="pricing.totalAmount:asc">Amount: Low to High</option>
-                <option value="orderNumber:asc">Order Number: A-Z</option>
-              </select>
-              <ArrowUpDown className="w-3.5 h-3.5 text-stone-400 absolute left-2.5 top-3 pointer-events-none" />
+                value={sort}
+                onChange={setSort}
+                options={[
+                  { value: 'createdAt:desc', label: 'Newest First' },
+                  { value: 'createdAt:asc', label: 'Oldest First' },
+                  { value: 'pricing.totalAmount:desc', label: 'Amount: High to Low' },
+                  { value: 'pricing.totalAmount:asc', label: 'Amount: Low to High' },
+                  { value: 'orderNumber:asc', label: 'Order Number: A-Z' },
+                ]}
+              />
             </div>
 
             {hasActiveFilters && (

@@ -133,19 +133,17 @@ npm run preview
 
 ## 6. Environment Variables
 
-Create a `.env.local` file by copying `.env.example`:
+Copy `.env.example` to `.env` and fill in the public Firebase web app settings. Put one `VITE_API_BASE_URL` assignment in each mode file.
 
-```bash
-cp .env.example .env.local
-```
-
-### Configuration Keys
-
-| Variable | Description | Default / Example |
+| Command | Mode file | `VITE_API_BASE_URL` |
 |---|---|---|
-| `VITE_API_BASE_URL` | Base URL of the Sinka backend REST API | `http://localhost:5001/api` |
+| `npm run dev` or `npm run dev:local` | `.env.development.local` | `http://localhost:5001` |
+| `npm run dev:hosted` | `.env.hosted.local` | `https://sinka-backend-xxgb.onrender.com` |
+| `npm run build` locally | `.env.production.local` | `https://sinka-backend-xxgb.onrender.com` |
 
-> **Security Note:** Variables prefixed with `VITE_` are bundled into client-side code and exposed to the browser. Never place private keys, database credentials, or server-side secrets in `.env*` files in this repository.
+The admin API client appends `/api` to the configured backend origin. Restart Vite when changing modes or editing environment files. Exported shell variables take precedence over mode files.
+
+In Netlify or another deployment platform, set `VITE_API_BASE_URL=https://sinka-backend-xxgb.onrender.com` and the public Firebase variables in the build environment, then redeploy to apply changes. Local environment files are Git-ignored. All `VITE_` values are visible in the browser, so keep private credentials in the backend environment.
 
 ---
 

@@ -22,13 +22,14 @@ import { PRODUCT_CATEGORIES, ROUTES } from '../../constants.js';
 import { formatCurrency } from '../../utils/formatCurrency.js';
 import { extractString } from '../../utils/productUtils.js';
 
-export function ProductDetailModal({ product, isOpen, onClose }) {
+export function ProductDetailModal({ product, isOpen, onClose, rooms = [], roomsLoading = false }) {
   const [selectedImageIndex, setSelectedImageIndex] = useState(0);
 
   if (!isOpen || !product) return null;
 
   const categoryObj = PRODUCT_CATEGORIES.find((c) => c.value === product.category);
   const categoryLabel = categoryObj?.label || product.category;
+  const roomsById = new Map(rooms.map((room) => [room._id, room]));
 
   const images = Array.isArray(product.images) && product.images.length > 0
     ? product.images
@@ -177,6 +178,22 @@ export function ProductDetailModal({ product, isOpen, onClose }) {
                   </p>
                 )}
               </div>
+
+              {product.rooms?.length > 0 && (
+                <div className="space-y-1.5">
+                  <p className="text-xs font-semibold text-stone-700">Room Placement</p>
+                  {roomsLoading ? <p className="text-xs text-stone-500">Loading room names...</p> : (
+                    <ul className="flex flex-wrap gap-1.5" aria-label="Assigned rooms">
+                      {product.rooms.map((id) => {
+                        const room = roomsById.get(id);
+                        return <li key={id} className="max-w-full break-words rounded-md bg-brand-primary-surface px-2 py-1 text-xs font-medium text-brand-primary [overflow-wrap:anywhere]">
+                          {room?.name || 'Room name unavailable'}{room?.isActive === false ? ' (Inactive)' : ''}
+                        </li>;
+                      })}
+                    </ul>
+                  )}
+                </div>
+              )}
 
               {/* Pricing Block */}
               <div className="p-3.5 bg-stone-50 rounded-lg border border-stone-200 space-y-1">

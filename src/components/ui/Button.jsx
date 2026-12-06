@@ -8,6 +8,7 @@ const VARIANTS = {
   outline: 'border border-stone-300 text-stone-700 hover:bg-stone-100 focus-visible:ring-brand-primary',
   ghost: 'text-stone-700 hover:text-brand-primary hover:bg-stone-100 focus-visible:ring-brand-primary',
   subtle: 'bg-stone-100 text-stone-800 hover:bg-stone-200 focus-visible:ring-stone-400',
+  danger: 'bg-red-600 text-white hover:bg-red-700 focus-visible:ring-red-600',
 };
 
 const SIZES = {

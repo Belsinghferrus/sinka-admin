@@ -2,46 +2,11 @@
  * Centralized Environment Configuration for Sinka Admin Frontend.
  *
  * Exposes the REST API base URL strictly resolved from Vite environment variables (VITE_API_BASE_URL).
- * - Local development: loaded by Vite from local .env
- * - Production: loaded by Vite from Netlify Environment Variables
+ * Vite validates this variable for the selected mode at startup or build time.
  */
 
-const getRawBaseUrl = () => {
-  if (typeof import.meta !== 'undefined' && import.meta.env?.VITE_API_BASE_URL) {
-    return import.meta.env.VITE_API_BASE_URL;
-  }
-  const proc = typeof globalThis !== 'undefined' ? globalThis.process : undefined;
-  if (proc?.env?.VITE_API_BASE_URL) {
-    return proc.env.VITE_API_BASE_URL;
-  }
-  // In Node.js environments (such as unit test runners), read from local .env if present
-  if (typeof window === 'undefined' && proc) {
-    try {
-      const fs = proc.getBuiltinModule ? proc.getBuiltinModule('node:fs') : undefined;
-      if (fs && fs.existsSync('.env')) {
-        const content = fs.readFileSync('.env', 'utf8');
-        const match = content.match(/^VITE_API_BASE_URL=(.+)$/m);
-        if (match && match[1]) {
-          return match[1].trim();
-        }
-      }
-    } catch {
-      // Fallback to empty string if filesystem cannot be read
-    }
-  }
-  return '';
-};
-
-const rawBaseUrl = getRawBaseUrl().trim();
-
-if (!rawBaseUrl && typeof window !== 'undefined' && typeof console !== 'undefined' && console.warn) {
-  console.warn(
-    '[sinka-admin:config] VITE_API_BASE_URL is not set. Please configure it in your .env or Netlify environment.'
-  );
-}
-
-// Strip any trailing slash for consistent route concatenation
-const normalizedUrl = rawBaseUrl.endsWith('/') ? rawBaseUrl.slice(0, -1) : rawBaseUrl;
+const rawBaseUrl = import.meta.env?.VITE_API_BASE_URL ?? globalThis.process?.env?.VITE_API_BASE_URL ?? '';
+const normalizedUrl = rawBaseUrl.trim().replace(/\/+$/, '');
 
 /**
  * Backend server root origin. Strips any trailing "/api" if present.
@@ -57,6 +22,7 @@ export const BACKEND_URL = normalizedUrl.endsWith('/api')
  */
 export const API_BASE_URL = normalizedUrl.endsWith('/api')
   ? normalizedUrl
+  // Plain Node tests use a relative base when running with mocked Axios requests.
   : (normalizedUrl ? `${normalizedUrl}/api` : '/api');
 
 export const IS_PRODUCTION =

@@ -6,25 +6,21 @@ import { API_BASE_URL, BACKEND_URL } from '../src/config/env.js';
 import apiClient, { ADMIN_TOKEN_KEY, getAuthToken, setAuthToken, clearAuthToken } from '../src/lib/api.js';
 import serviceApiClient from '../src/services/api.js';
 
-describe('Vite Single .env Environment Configuration Tests', () => {
-  test('1. .env defines local development backend URL on port 5001', () => {
-    const envPath = path.resolve('.env');
-    assert.ok(fs.existsSync(envPath), '.env must exist locally');
-    const content = fs.readFileSync(envPath, 'utf8');
-    assert.match(content, /VITE_API_BASE_URL=http:\/\/localhost:5001/);
-  });
-
-  test('2. Multiple environment files (.env.development, .env.production, .env.local) are removed', () => {
-    assert.ok(!fs.existsSync(path.resolve('.env.development')), '.env.development must not exist');
-    assert.ok(!fs.existsSync(path.resolve('.env.production')), '.env.production must not exist');
-    assert.ok(!fs.existsSync(path.resolve('.env.local')), '.env.local must not exist');
+describe('Vite environment modes', () => {
+  test('Development commands select the expected Vite modes', () => {
+    const { scripts } = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+    assert.equal(scripts.dev, 'vite --mode development');
+    assert.equal(scripts['dev:local'], 'vite --mode development');
+    assert.equal(scripts['dev:hosted'], 'vite --mode hosted');
   });
 
   test('3. .env.example defines template with no secrets', () => {
     const exampleEnvPath = path.resolve('.env.example');
     assert.ok(fs.existsSync(exampleEnvPath), '.env.example must exist');
     const content = fs.readFileSync(exampleEnvPath, 'utf8');
-    assert.match(content, /VITE_API_BASE_URL=http:\/\/localhost:5001/);
+    assert.match(content, /\.env\.development\.local: http:\/\/localhost:5001/);
+    assert.match(content, /\.env\.hosted\.local and \.env\.production\.local:/);
+    assert.doesNotMatch(content, /^VITE_API_BASE_URL=.+/m);
     assert.doesNotMatch(content, /secret|password|AIza|key.*=.+/i);
   });
 
@@ -50,6 +46,7 @@ describe('Vite Single .env Environment Configuration Tests', () => {
 
   test('6. apiClient uses centralized API_BASE_URL as its baseURL', () => {
     assert.equal(apiClient.defaults.baseURL, API_BASE_URL);
+    assert.equal(apiClient.getUri({ url: '/admin/auth/me' }), `${API_BASE_URL}/admin/auth/me`);
   });
 
   test('7. src/services/api.js re-exports apiClient and token utilities', () => {

@@ -10,6 +10,7 @@ import {
   ROUTES,
 } from '../src/constants.js';
 import apiClient from '../src/lib/api.js';
+import { getBannerContent, getVisibleBannerButtons, HERO_FIELDS } from '../src/components/banners/bannerContent.js';
 
 describe('Homepage Hero Banner Service & Cloudflare R2 Upload Tests', () => {
   let originalGet, originalPost, originalPatch, originalDelete;
@@ -397,9 +398,10 @@ describe('Homepage Hero Banner Service & Cloudflare R2 Upload Tests', () => {
     assert.match(content, /xl:sticky\s+xl:top-6/);
 
     // 3. Compact live preview contains viewport toggle (Desktop / Mobile)
-    assert.match(content, /Desktop/);
-    assert.match(content, /Mobile/);
-    assert.match(content, /setViewportMode/);
+    assert.match(content, /<BannerHeroPreview banner=\{formData\} compact/);
+    const preview = fs.readFileSync('src/components/banners/BannerHeroPreview.jsx', 'utf8');
+    assert.match(preview, /Desktop/);
+    assert.match(preview, /Mobile/);
 
     // 4. Compact artwork upload section with BannerImageUploader
     assert.match(content, /BannerImageUploader/);
@@ -407,10 +409,11 @@ describe('Homepage Hero Banner Service & Cloudflare R2 Upload Tests', () => {
 
     // 5. Text overlay toggle and narrative inputs
     assert.match(content, /Storefront Text Overlay/);
-    assert.match(content, /Eyebrow Label/);
-    assert.match(content, /Main Headline/);
-    assert.match(content, /Subtitle \/ Description/);
-    assert.match(content, /Call to Action \(CTA\) Button/);
+    assert.deepEqual(HERO_FIELDS.map(({ name }) => name), [
+      'headingLine1', 'headingLine2', 'highlightedText', 'description',
+    ]);
+    assert.match(content, /Primary CTA/);
+    assert.match(content, /Secondary CTA/);
 
     // 6. Settings section with display position and publish status
     assert.match(content, /Carousel Settings/);
@@ -419,6 +422,24 @@ describe('Homepage Hero Banner Service & Cloudflare R2 Upload Tests', () => {
 
     // 7. No giant full-width preview above the form
     assert.doesNotMatch(content, /PROMINENT FULL-WIDTH STOREFRONT HERO PREVIEW/);
+  });
+
+  test('Editor loads legacy content and preserves hidden, independent CTA values', () => {
+    const legacy = getBannerContent({ title: 'Legacy hero', subtitle: 'Legacy copy', ctaText: 'Shop now', ctaLink: '/shop' });
+    assert.equal(legacy.headingLine1, 'Legacy hero');
+    assert.equal(legacy.description, 'Legacy copy');
+    assert.equal(getVisibleBannerButtons(legacy)[0].key, 'primaryButton');
+
+    const edited = getBannerContent({
+      ...legacy,
+      headingLine1: '',
+      primaryButton: { ...legacy.primaryButton, isVisible: false },
+      secondaryButton: { isVisible: true, label: 'Journal', link: 'https://example.com/journal' },
+    });
+    assert.equal(edited.headingLine1, '');
+    assert.equal(edited.primaryButton.label, 'Shop now');
+    assert.deepEqual(getVisibleBannerButtons(edited).map(({ key }) => key), ['secondaryButton']);
+    assert.deepEqual(getVisibleBannerButtons({ ...edited, showTextOverlay: false }), []);
   });
 });
 

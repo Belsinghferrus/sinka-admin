@@ -4,7 +4,9 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
+    "dev": "vite --mode development",
+    "dev:local": "vite --mode development",
+    "dev:hosted": "vite --mode hosted",
     "build": "vite build",
     "preview": "vite preview",
     "lint": "eslint .",

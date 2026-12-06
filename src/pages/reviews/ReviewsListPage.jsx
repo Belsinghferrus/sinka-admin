@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import reviewService from '../../services/review.service.js';
 import Button from '../../components/ui/Button.jsx';
+import CustomDropdown from '../../components/ui/CustomDropdown.jsx';
 import LoadingIndicator from '../../components/ui/LoadingIndicator.jsx';
 import StarRating from '../../components/reviews/StarRating.jsx';
 import ReviewStatusBadge from '../../components/reviews/ReviewStatusBadge.jsx';
@@ -389,33 +390,22 @@ export function ReviewsListPage() {
 
           {/* Rating Filter Dropdown */}
           <div className="sm:w-40">
-            <select
-              value={ratingFilter}
-              onChange={(e) => setRatingFilter(e.target.value)}
-              className="w-full px-2.5 py-1.5 text-xs bg-white border border-stone-300 rounded-lg focus:outline-none focus:ring-1 focus:ring-brand-primary text-stone-800"
-              aria-label="Filter by star rating"
-            >
-              {REVIEW_RATING_FILTERS.map((r) => (
-                <option key={r.value} value={r.value}>
-                  {r.label}
-                </option>
-              ))}
-            </select>
+            <CustomDropdown aria-label="Filter by star rating" value={ratingFilter} onChange={setRatingFilter} options={REVIEW_RATING_FILTERS} />
           </div>
 
           {/* Sort Dropdown */}
           <div className="sm:w-44">
-            <select
-              value={sort}
-              onChange={(e) => setSort(e.target.value)}
-              className="w-full px-2.5 py-1.5 text-xs bg-white border border-stone-300 rounded-lg focus:outline-none focus:ring-1 focus:ring-brand-primary text-stone-800"
+            <CustomDropdown
               aria-label="Sort reviews"
-            >
-              <option value="createdAt:desc">Newest First</option>
-              <option value="createdAt:asc">Oldest First</option>
-              <option value="rating:desc">Highest Rating</option>
-              <option value="rating:asc">Lowest Rating</option>
-            </select>
+              value={sort}
+              onChange={setSort}
+              options={[
+                { value: 'createdAt:desc', label: 'Newest First' },
+                { value: 'createdAt:asc', label: 'Oldest First' },
+                { value: 'rating:desc', label: 'Highest Rating' },
+                { value: 'rating:asc', label: 'Lowest Rating' },
+              ]}
+            />
           </div>
 
           {/* Search Button */}

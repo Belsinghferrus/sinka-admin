@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
-import { LayoutDashboard, ShoppingBag, Image as ImageIcon, Package, Tag, ShieldCheck, X, MessageSquare } from 'lucide-react';
+import { Armchair, LayoutDashboard, ShoppingBag, Image as ImageIcon, Package, Tag, ShieldCheck, X, MessageSquare, FolderTree } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth.js';
 import { ROUTES } from '../../constants.js';
 
@@ -42,6 +42,16 @@ export function Sidebar({ isOpen, onClose }) {
       name: 'Homepage Banners',
       path: ROUTES.BANNERS,
       icon: ImageIcon,
+    },
+    {
+      name: 'Categories',
+      path: ROUTES.CATEGORIES,
+      icon: FolderTree,
+    },
+    {
+      name: 'Rooms',
+      path: ROUTES.ROOMS,
+      icon: Armchair,
     },
     {
       name: 'Products',

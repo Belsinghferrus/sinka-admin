@@ -23,6 +23,8 @@ export const ROUTES = {
   BANNERS_NEW: '/banners/new',
   BANNERS_EDIT: '/banners/:id/edit',
   REVIEWS: '/reviews',
+  CATEGORIES: '/categories',
+  ROOMS: '/rooms',
 };
 
 export const NAVIGATION_ITEMS = [

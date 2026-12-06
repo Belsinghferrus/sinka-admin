@@ -5,28 +5,19 @@ import {
   ArrowLeft,
   Save,
   AlertCircle,
-  Eye,
   Layers,
-  Link as LinkIcon,
   CheckCircle2,
   Clock,
   Loader2,
   Type,
   Info,
-  Monitor,
-  Smartphone,
-  FileImage,
-  ChevronLeft,
-  ChevronRight,
-  Percent,
-  ShieldCheck,
-  Truck,
-  CreditCard,
 } from 'lucide-react';
 import bannerService from '../../services/banner.service.js';
 import Button from '../../components/ui/Button.jsx';
 import LoadingIndicator from '../../components/ui/LoadingIndicator.jsx';
 import { BannerImageUploader } from '../../components/banners/BannerImageUploader.jsx';
+import BannerHeroPreview from '../../components/banners/BannerHeroPreview.jsx';
+import { getBannerContent, HERO_FIELDS, isSafeBannerLink } from '../../components/banners/bannerContent.js';
 import { ROUTES } from '../../constants.js';
 
 /**
@@ -100,240 +91,58 @@ function ContentToggleRow({ label, description, checked, onToggle, children, err
       {checked && children && (
         <div className="px-3 pb-3 pt-1 border-t border-amber-200/50 animate-in fade-in duration-150">
           {children}
-          {error && (
-            <p className="mt-1.5 text-xs text-red-600 flex items-center space-x-1">
-              <AlertCircle className="w-3 h-3 shrink-0" />
-              <span>{error}</span>
-            </p>
-          )}
         </div>
       )}
+      {!checked && error && <p className="px-3 pb-2 text-xs text-red-600">{error}</p>}
     </div>
   );
 }
 
-/**
- * Compact storefront banner preview card — right column.
- * Proportional preview (aspect-video for desktop, phone frame for mobile).
- * Updates live as form state changes.
- */
-function CompactBannerPreview({
-  image, altText,
-  showTextOverlay, showEyebrow, eyebrow,
-  showTitle, title, showSubtitle, subtitle,
-  showCta, ctaText, ctaLink,
-  isActive, sortOrder,
-}) {
-  const [viewportMode, setViewportMode] = useState('desktop');
-  const [imgError, setImgError] = useState(false);
-  const [prevImg, setPrevImg] = useState(image);
-
-  if (image !== prevImg) { setPrevImg(image); setImgError(false); }
-
-  const ae = showTextOverlay && showEyebrow   && eyebrow?.trim()   ? eyebrow.trim()   : '';
-  const at = showTextOverlay && showTitle     && title?.trim()     ? title.trim()     : '';
-  const as_ = showTextOverlay && showSubtitle && subtitle?.trim()  ? subtitle.trim()  : '';
-  const ac = showTextOverlay && showCta       && ctaText?.trim()   ? ctaText.trim()   : '';
-  const al = showTextOverlay && showCta       && ctaLink?.trim()   ? ctaLink.trim()   : '';
-  const hasText = Boolean(ae || at || as_ || ac);
-
+function HeroTextField({ name, label, limit, placeholder, help, multiline, value, onChange, error }) {
+  const Input = multiline ? 'textarea' : 'input';
   return (
-    <div className="bg-white rounded-xl border border-stone-200 shadow-xs overflow-hidden font-sans">
-      {/* Header */}
-      <div className="flex items-center justify-between px-4 py-2.5 border-b border-stone-100 bg-stone-50/60">
-        <div className="flex items-center space-x-2">
-          <span className="p-1 rounded-md bg-stone-100 shrink-0">
-            <Eye className="w-3.5 h-3.5 text-brand-primary" />
-          </span>
-          <div>
-            <div className="flex items-center space-x-1.5">
-              <span className="text-xs font-semibold text-stone-800 uppercase tracking-wide">Live Preview</span>
-              <span className="inline-block w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-            </div>
-            <p className="text-[10px] text-stone-400 leading-none mt-0.5">
-              {viewportMode === 'desktop' ? 'Desktop viewport' : 'Mobile viewport'}
-            </p>
-          </div>
-        </div>
-
-        <div className="flex items-center space-x-1.5">
-          <span className={`inline-flex items-center space-x-1 px-1.5 py-0.5 rounded-full text-[10px] font-semibold ${
-            isActive
-              ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-              : 'bg-stone-100 text-stone-500 border border-stone-200'
-          }`}>
-            <span className={`w-1.5 h-1.5 rounded-full ${isActive ? 'bg-emerald-500' : 'bg-stone-400'}`} />
-            <span>{isActive ? 'Active' : 'Draft'}</span>
-          </span>
-          <span className="text-[10px] font-mono font-semibold text-stone-500 bg-stone-100 border border-stone-200 px-1.5 py-0.5 rounded">
-            #{sortOrder}
-          </span>
-
-          {/* Viewport switcher */}
-          <div className="inline-flex rounded-lg border border-stone-200 bg-white p-0.5">
-            <button
-              type="button"
-              onClick={() => setViewportMode('desktop')}
-              className={`px-2 py-1 text-[11px] font-medium rounded-md inline-flex items-center space-x-1 transition-colors ${
-                viewportMode === 'desktop'
-                  ? 'bg-stone-900 text-white shadow-xs'
-                  : 'text-stone-500 hover:text-stone-900'
-              }`}
-              title="Desktop preview"
-            >
-              <Monitor className="w-3 h-3" />
-              <span className="hidden sm:inline">Desktop</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setViewportMode('mobile')}
-              className={`px-2 py-1 text-[11px] font-medium rounded-md inline-flex items-center space-x-1 transition-colors ${
-                viewportMode === 'mobile'
-                  ? 'bg-stone-900 text-white shadow-xs'
-                  : 'text-stone-500 hover:text-stone-900'
-              }`}
-              title="Mobile preview"
-            >
-              <Smartphone className="w-3 h-3" />
-              <span className="hidden sm:inline">Mobile</span>
-            </button>
-          </div>
-        </div>
+    <div className="min-w-0">
+      <div className="mb-1 flex items-center justify-between gap-2">
+        <label htmlFor={name} className="text-xs font-semibold text-stone-700">{label}</label>
+        <span aria-hidden="true" className="shrink-0 font-mono text-[10px] text-stone-500">{value.length}/{limit}</span>
       </div>
-
-      {/* Canvas */}
-      <div className={`w-full flex items-center justify-center transition-all duration-300 ${
-        viewportMode === 'mobile' ? 'bg-stone-200/70 p-5' : 'bg-stone-100 p-0'
-      }`}>
-        <div className={`relative overflow-hidden select-none transition-all duration-300 ${
-          viewportMode === 'mobile'
-            ? 'w-[200px] h-[320px] rounded-2xl shadow-xl border-4 border-stone-700'
-            : 'w-full aspect-video'
-        }`}>
-          {image && !imgError ? (
-            <img
-              src={image}
-              alt={altText || at || 'Banner preview'}
-              className="w-full h-full object-cover object-center"
-              onError={() => setImgError(true)}
-            />
-          ) : (
-            <div className="w-full h-full flex flex-col items-center justify-center bg-stone-800 text-stone-500 p-4 text-center">
-              <FileImage className="w-7 h-7 mb-2 opacity-50" />
-              <span className="text-[11px] font-medium text-stone-400">
-                {image && imgError ? 'Unable to load image' : 'Upload an image to preview'}
-              </span>
-            </div>
-          )}
-
-          {/* Gradient scrim */}
-          {hasText && (
-            <div
-              className={`absolute inset-0 pointer-events-none z-10 ${
-                viewportMode === 'mobile'
-                  ? 'bg-gradient-to-t from-stone-950/90 via-stone-950/50 to-transparent'
-                  : 'bg-gradient-to-r from-stone-950/80 via-stone-950/35 to-transparent'
-              }`}
-              aria-hidden="true"
-            />
-          )}
-
-          {/* Text content */}
-          {hasText && (
-            <div className={`absolute inset-0 z-20 pointer-events-none flex ${
-              viewportMode === 'mobile'
-                ? 'items-end justify-start px-4 pb-9 pt-4'
-                : 'items-center justify-start px-5 py-4'
-            }`}>
-              <div className="text-left max-w-full">
-                {ae && (
-                  <div className="inline-flex items-center gap-1 mb-1">
-                    <span className="w-3 h-0.5 bg-red-400 rounded-full" aria-hidden="true" />
-                    <span className="text-[9px] font-semibold uppercase tracking-widest text-stone-200">{ae}</span>
-                  </div>
-                )}
-                {at && (
-                  <h2 className={`font-bold font-heading text-white leading-tight mb-1 drop-shadow-sm line-clamp-2 ${
-                    viewportMode === 'mobile' ? 'text-sm' : 'text-base'
-                  }`}>{at}</h2>
-                )}
-                {as_ && (
-                  <p className={`text-stone-200/90 leading-snug mb-2 line-clamp-2 ${
-                    viewportMode === 'mobile' ? 'text-[9px]' : 'text-[10px]'
-                  }`}>{as_}</p>
-                )}
-                {ac && (
-                  <div className="inline-flex items-center px-3 py-1 text-[10px] font-semibold text-white bg-brand-primary rounded shadow-sm">
-                    {ac}
-                  </div>
-                )}
-                {al && ac && (
-                  <span className="block text-[9px] text-stone-300/70 font-mono mt-1 truncate max-w-[180px]">
-                    → {al}
-                  </span>
-                )}
-              </div>
-            </div>
-          )}
-
-          {/* Chrome: arrows */}
-          <div className="absolute left-2 top-1/2 -translate-y-1/2 z-30 w-5 h-5 rounded-full bg-white/70 flex items-center justify-center opacity-70 pointer-events-none" aria-hidden="true">
-            <ChevronLeft className="w-3 h-3 text-stone-800" />
-          </div>
-          <div className="absolute right-2 top-1/2 -translate-y-1/2 z-30 w-5 h-5 rounded-full bg-white/70 flex items-center justify-center opacity-70 pointer-events-none" aria-hidden="true">
-            <ChevronRight className="w-3 h-3 text-stone-800" />
-          </div>
-
-          {/* Slide dots */}
-          <div className="absolute bottom-2 inset-x-0 z-30 flex justify-center pointer-events-none" aria-hidden="true">
-            <div className="flex items-center space-x-1 bg-black/30 backdrop-blur-sm px-2 py-1 rounded-full">
-              <span className="w-4 h-1 rounded-full bg-red-400" />
-              <span className="w-1 h-1 rounded-full bg-white/40" />
-              <span className="w-1 h-1 rounded-full bg-white/40" />
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Trust bar (desktop viewport only) */}
-      {viewportMode === 'desktop' && (
-        <div className="border-t border-stone-100 bg-stone-50 py-2 px-3">
-          <div className="grid grid-cols-2 gap-x-2 gap-y-1 text-[10px]">
-            <div className="flex items-center space-x-1.5">
-              <div className="w-4 h-4 rounded-full bg-red-100 text-brand-secondary flex items-center justify-center shrink-0">
-                <Percent className="w-2.5 h-2.5" />
-              </div>
-              <span className="font-medium text-stone-700 truncate">Instant Savings</span>
-            </div>
-            <div className="flex items-center space-x-1.5">
-              <div className="w-4 h-4 rounded-full bg-amber-100 text-amber-900 flex items-center justify-center shrink-0">
-                <ShieldCheck className="w-2.5 h-2.5" />
-              </div>
-              <span className="font-medium text-stone-700 truncate">100% Solid Hardwood</span>
-            </div>
-            <div className="flex items-center space-x-1.5">
-              <div className="w-4 h-4 rounded-full bg-stone-200 text-stone-700 flex items-center justify-center shrink-0">
-                <Truck className="w-2.5 h-2.5" />
-              </div>
-              <span className="font-medium text-stone-700 truncate">Free Delivery</span>
-            </div>
-            <div className="flex items-center space-x-1.5">
-              <div className="w-4 h-4 rounded-full bg-emerald-100 text-emerald-800 flex items-center justify-center shrink-0">
-                <CreditCard className="w-2.5 h-2.5" />
-              </div>
-              <span className="font-medium text-stone-700 truncate">No-Cost EMI</span>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Footer note */}
-      <div className="px-4 py-2 border-t border-stone-100">
-        <p className="text-[10px] text-stone-400 text-center leading-relaxed">
-          Updates live as you configure. Actual rendering may vary by device.
-        </p>
-      </div>
+      <Input
+        id={name}
+        name={name}
+        value={value}
+        onChange={onChange}
+        placeholder={placeholder}
+        maxLength={limit}
+        rows={multiline ? 3 : undefined}
+        aria-invalid={Boolean(error)}
+        aria-describedby={(help || error) ? [help && name + '-help', error && name + '-error'].filter(Boolean).join(' ') : undefined}
+        className={`w-full rounded-md border bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-primary/20 ${error ? 'border-red-500' : 'border-stone-300'}`}
+      />
+      {help && <p id={name + '-help'} className="mt-1 text-xs text-stone-500">{help}</p>}
+      {error && <p id={name + '-error'} className="mt-1 text-xs text-red-600">{error}</p>}
     </div>
+  );
+}
+
+function HeroButtonFields({ buttonKey, title, button, onToggle, onChange, errors }) {
+  return (
+    <ContentToggleRow
+      label={title}
+      checked={button.isVisible}
+      onToggle={onToggle}
+      description="Hidden buttons keep their saved label and destination."
+      error={errors[buttonKey + '.label'] || errors[buttonKey + '.link']}
+    >
+      <div className="grid gap-3 pt-3 sm:grid-cols-2">
+        <HeroTextField name={buttonKey + '.label'} label="Button label" limit={50}
+          placeholder={buttonKey === 'primaryButton' ? 'Explore the Collection' : 'Discover Our World'}
+          value={button.label} onChange={onChange} error={errors[buttonKey + '.label']} />
+        <HeroTextField name={buttonKey + '.link'} label="Destination URL" limit={500}
+          placeholder={buttonKey === 'primaryButton' ? '/shop' : '/about'}
+          help="Use a storefront path or an HTTP/HTTPS URL."
+          value={button.link} onChange={onChange} error={errors[buttonKey + '.link']} />
+      </div>
+    </ContentToggleRow>
   );
 }
 
@@ -344,8 +153,7 @@ function CompactBannerPreview({
  *   Left (~65%):  Banner configuration — Artwork, Text Overlay, Carousel Settings
  *   Right (~35%): Compact sticky live preview + configuration summary
  *
- * All existing backend integration, API calls, validation, upload functionality,
- * scheduling, ordering logic, and business rules are preserved unchanged.
+ * Artwork, publishing, and per-slide content are saved through the banner APIs.
  */
 export function BannerFormPage() {
   const { id } = useParams();
@@ -357,22 +165,14 @@ export function BannerFormPage() {
     image: '',
     imageKey: null,
     altText: '',
-    eyebrow: '',
-    title: '',
-    subtitle: '',
-    ctaText: 'Shop Collection',
-    ctaLink: '/shop',
+    ...getBannerContent(),
     sortOrder: 0,
     isActive: true,
     startDate: '',
     endDate: '',
   });
 
-  const [showTextOverlay, setShowTextOverlay] = useState(false);
-  const [showEyebrow, setShowEyebrow]         = useState(false);
-  const [showTitle, setShowTitle]             = useState(false);
-  const [showSubtitle, setShowSubtitle]       = useState(false);
-  const [showCta, setShowCta]                 = useState(false);
+  const { showTextOverlay } = formData;
 
   const [isLoading, setIsLoading]     = useState(isEditing);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -391,31 +191,16 @@ export function BannerFormPage() {
         const banner = await bannerService.getBannerById(id);
         if (!banner) throw new Error('Homepage banner not found.');
         if (isMounted) {
-          const hasEyebrow  = Boolean(banner.eyebrow?.trim());
-          const hasTitle    = Boolean(banner.title?.trim());
-          const hasSubtitle = Boolean(banner.subtitle?.trim());
-          const hasCta      = Boolean(banner.ctaText?.trim());
-
           setFormData({
             image:     banner.image     || '',
             imageKey:  banner.imageKey  || null,
             altText:   banner.altText   || '',
-            eyebrow:   banner.eyebrow   || '',
-            title:     banner.title     || '',
-            subtitle:  banner.subtitle  || '',
-            ctaText:   banner.ctaText   || 'Shop Collection',
-            ctaLink:   banner.ctaLink   || '/shop',
+            ...getBannerContent(banner),
             sortOrder: banner.sortOrder ?? 0,
             isActive:  Boolean(banner.isActive),
             startDate: toDatetimeLocalValue(banner.startDate),
             endDate:   toDatetimeLocalValue(banner.endDate),
           });
-
-          setShowTextOverlay(hasEyebrow || hasTitle || hasSubtitle || hasCta);
-          setShowEyebrow(hasEyebrow);
-          setShowTitle(hasTitle);
-          setShowSubtitle(hasSubtitle);
-          setShowCta(hasCta);
         }
       } catch (err) {
         if (isMounted) setError(err.message || 'Failed to load banner details.');
@@ -431,7 +216,10 @@ export function BannerFormPage() {
   // ── Handlers ─────────────────────────────────────────────────────────────────
   const handleInputChange = (e) => {
     const { name, value, type, checked } = e.target;
-    setFormData((prev) => ({ ...prev, [name]: type === 'checkbox' ? checked : value }));
+    const [key, property] = name.split('.');
+    setFormData((prev) => property
+      ? { ...prev, [key]: { ...prev[key], [property]: value } }
+      : { ...prev, [key]: type === 'checkbox' ? checked : value });
     if (fieldErrors[name]) {
       setFieldErrors((prev) => { const c = { ...prev }; delete c[name]; return c; });
     }
@@ -442,7 +230,7 @@ export function BannerFormPage() {
       ...prev,
       image:    url  || '',
       imageKey: key  || null,
-      altText:  prev.altText || prev.title || '',
+      altText:  prev.altText || prev.headingLine1,
     }));
     if (fieldErrors.image) {
       setFieldErrors((prev) => { const c = { ...prev }; delete c.image; return c; });
@@ -450,15 +238,19 @@ export function BannerFormPage() {
   };
 
   const handleMasterOverlayToggle = (enable) => {
-    setShowTextOverlay(enable);
-    if (!enable) {
-      setFieldErrors((prev) => {
-        const c = { ...prev };
-        ['title','subtitle','eyebrow','ctaText','ctaLink'].forEach((k) => delete c[k]);
-        return c;
-      });
-    }
+    setFormData((previous) => ({ ...previous, showTextOverlay: enable }));
+    setFieldErrors({});
   };
+
+  function toggleButton(key, isVisible) {
+    setFormData((previous) => ({ ...previous, [key]: { ...previous[key], isVisible } }));
+    setFieldErrors((previous) => {
+      const next = { ...previous };
+      delete next[key + '.label'];
+      delete next[key + '.link'];
+      return next;
+    });
+  }
 
   // ── Validation ───────────────────────────────────────────────────────────────
   const validate = () => {
@@ -468,23 +260,11 @@ export function BannerFormPage() {
       errors.image = 'A hero banner image is required. Please upload an image.';
     }
 
-    if (showTextOverlay) {
-      if (showTitle) {
-        const t = formData.title.trim();
-        if (!t)         errors.title = 'Banner headline is required when headline toggle is ON.';
-        else if (t.length < 2)   errors.title = 'Banner headline must be at least 2 characters.';
-        else if (t.length > 150) errors.title = 'Banner headline cannot exceed 150 characters.';
-      }
-      if (showEyebrow && formData.eyebrow && formData.eyebrow.length > 100) {
-        errors.eyebrow = 'Eyebrow cannot exceed 100 characters.';
-      }
-      if (showSubtitle && formData.subtitle && formData.subtitle.length > 300) {
-        errors.subtitle = 'Subtitle cannot exceed 300 characters.';
-      }
-      if (showCta) {
-        if (!formData.ctaText?.trim()) errors.ctaText = 'CTA button text is required when CTA toggle is ON.';
-        else if (formData.ctaText.length > 50) errors.ctaText = 'CTA button text cannot exceed 50 characters.';
-        if (formData.ctaLink && formData.ctaLink.length > 500) errors.ctaLink = 'CTA destination URL cannot exceed 500 characters.';
+    for (const key of ['primaryButton', 'secondaryButton']) {
+      const button = formData[key];
+      if (button.isVisible && !button.label.trim()) errors[key + '.label'] = 'Enter a button label.';
+      if ((button.isVisible || button.link.trim()) && !isSafeBannerLink(button.link)) {
+        errors[key + '.link'] = 'Enter a storefront path starting with / or a valid HTTP/HTTPS URL.';
       }
     }
 
@@ -504,6 +284,7 @@ export function BannerFormPage() {
   // ── Submit ────────────────────────────────────────────────────────────────────
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (isSubmitting) return;
     const errors = validate();
     if (Object.keys(errors).length > 0) {
       setFieldErrors(errors);
@@ -514,23 +295,11 @@ export function BannerFormPage() {
     setIsSubmitting(true);
     setError(null);
 
-    const eff = (cond, val) => (cond && val ? val.trim() : '');
-    const effectiveEyebrow  = eff(showTextOverlay && showEyebrow,  formData.eyebrow);
-    const effectiveTitle    = eff(showTextOverlay && showTitle,    formData.title);
-    const effectiveSubtitle = eff(showTextOverlay && showSubtitle, formData.subtitle);
-    const effectiveCtaText  = eff(showTextOverlay && showCta,      formData.ctaText);
-    const effectiveCtaLink  = eff(showTextOverlay && showCta,      formData.ctaLink);
-    const effectiveAltText  = formData.altText?.trim() || effectiveTitle || 'Promotional Banner';
-
     const payload = {
-      image:     formData.image.trim(),
-      imageKey:  formData.imageKey.trim(),
-      altText:   effectiveAltText,
-      eyebrow:   effectiveEyebrow,
-      title:     effectiveTitle,
-      subtitle:  effectiveSubtitle,
-      ctaText:   effectiveCtaText,
-      ctaLink:   effectiveCtaLink,
+      image: formData.image.trim(),
+      imageKey: formData.imageKey.trim(),
+      altText: formData.altText.trim() || formData.headingLine1.trim(),
+      ...getBannerContent(formData),
       sortOrder: Number(formData.sortOrder) || 0,
       isActive:  Boolean(formData.isActive),
       startDate: formData.startDate ? new Date(formData.startDate).toISOString() : null,
@@ -549,6 +318,10 @@ export function BannerFormPage() {
         err.response?.data?.message ||
         err.message ||
         `Failed to ${isEditing ? 'update' : 'create'} homepage banner.`;
+      const details = err.response?.data?.error?.details;
+      if (Array.isArray(details)) {
+        setFieldErrors(Object.fromEntries(details.map(({ path, message: issue }) => [path, issue])));
+      }
       setError(message);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } finally {
@@ -711,8 +484,8 @@ export function BannerFormPage() {
                     </span>
                     <span className="text-[11px] text-stone-500 leading-snug block">
                       {showTextOverlay
-                        ? 'Enable individual elements below to show them on the banner.'
-                        : 'Banner displays as edge-to-edge photography — no headline or CTA.'}
+                        ? 'Configure this banner\'s headings and buttons below.'
+                        : 'Only the image and carousel indicators appear. Saved content is kept.'}
                     </span>
                   </div>
                 </div>
@@ -724,157 +497,29 @@ export function BannerFormPage() {
                 />
               </div>
 
-              {showTextOverlay ? (
-                <div className="space-y-2 animate-in fade-in duration-200">
-
-                  {/* Eyebrow */}
-                  <ContentToggleRow
-                    label="Eyebrow Label"
-                    description="Small badge above headline (e.g. «Festive Spotlight»)"
-                    checked={showEyebrow}
-                    onToggle={setShowEyebrow}
-                    error={fieldErrors.eyebrow}
-                  >
-                    <div className="mt-2 space-y-1">
-                      <div className="flex items-center justify-between">
-                        <label htmlFor="eyebrow" className="text-xs font-semibold text-stone-700">Eyebrow Text</label>
-                        <span className="text-[10px] text-stone-400 font-mono">{formData.eyebrow.length}/100</span>
+              <div className="space-y-4">
+                <fieldset className="space-y-3">
+                  <legend className="mb-2 text-xs font-semibold text-stone-900">Hero content</legend>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    {HERO_FIELDS.map((field) => (
+                      <div key={field.name} className={field.multiline ? 'sm:col-span-2' : ''}>
+                        <HeroTextField {...field} value={formData[field.name]} onChange={handleInputChange}
+                          error={fieldErrors[field.name]} />
                       </div>
-                      <input
-                        type="text"
-                        id="eyebrow"
-                        name="eyebrow"
-                        value={formData.eyebrow}
-                        onChange={handleInputChange}
-                        maxLength={100}
-                        placeholder="e.g. Sinka Living Edit"
-                        className="w-full px-3 py-1.5 text-xs bg-white border border-stone-300 rounded-lg focus:outline-none focus:ring-1 focus:ring-brand-primary text-stone-900 placeholder:text-stone-400"
-                      />
-                    </div>
-                  </ContentToggleRow>
-
-                  {/* Headline */}
-                  <ContentToggleRow
-                    label="Main Headline"
-                    description="Primary bold heading displayed prominently over the banner"
-                    checked={showTitle}
-                    onToggle={setShowTitle}
-                    error={fieldErrors.title}
-                  >
-                    <div className="mt-2 space-y-1">
-                      <div className="flex items-center justify-between">
-                        <label htmlFor="title" className="text-xs font-semibold text-stone-700">
-                          Headline Text <span className="text-red-500">*</span>
-                        </label>
-                        <span className="text-[10px] text-stone-400 font-mono">{formData.title.length}/150</span>
-                      </div>
-                      <input
-                        type="text"
-                        id="title"
-                        name="title"
-                        value={formData.title}
-                        onChange={handleInputChange}
-                        maxLength={150}
-                        placeholder="e.g. Handcrafted Solid Teak Living Essentials"
-                        className={`w-full px-3 py-1.5 text-xs bg-white border rounded-lg focus:outline-none focus:ring-1 text-stone-900 placeholder:text-stone-400 ${
-                          fieldErrors.title ? 'border-red-400 focus:ring-red-400' : 'border-stone-300 focus:ring-brand-primary'
-                        }`}
-                      />
-                    </div>
-                  </ContentToggleRow>
-
-                  {/* Subtitle */}
-                  <ContentToggleRow
-                    label="Subtitle / Description"
-                    description="Secondary narrative copy beneath the headline"
-                    checked={showSubtitle}
-                    onToggle={setShowSubtitle}
-                    error={fieldErrors.subtitle}
-                  >
-                    <div className="mt-2 space-y-1">
-                      <div className="flex items-center justify-between">
-                        <label htmlFor="subtitle" className="text-xs font-semibold text-stone-700">Subtitle Copy</label>
-                        <span className="text-[10px] text-stone-400 font-mono">{formData.subtitle.length}/300</span>
-                      </div>
-                      <textarea
-                        id="subtitle"
-                        name="subtitle"
-                        value={formData.subtitle}
-                        onChange={handleInputChange}
-                        rows={2}
-                        maxLength={300}
-                        placeholder="e.g. Timeless aesthetics, sustainably harvested hardwood, and mindful living essentials."
-                        className="w-full px-3 py-1.5 text-xs bg-white border border-stone-300 rounded-lg focus:outline-none focus:ring-1 focus:ring-brand-primary text-stone-900 placeholder:text-stone-400 resize-none"
-                      />
-                    </div>
-                  </ContentToggleRow>
-
-                  {/* CTA */}
-                  <ContentToggleRow
-                    label="Call to Action (CTA) Button"
-                    description="Interactive button routing customers to a collection or category"
-                    checked={showCta}
-                    onToggle={setShowCta}
-                  >
-                    <div className="mt-2 grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <div>
-                        <label htmlFor="ctaText" className="block text-xs font-semibold text-stone-700 mb-1">
-                          Button Label <span className="text-red-500">*</span>
-                        </label>
-                        <input
-                          type="text"
-                          id="ctaText"
-                          name="ctaText"
-                          value={formData.ctaText}
-                          onChange={handleInputChange}
-                          maxLength={50}
-                          placeholder="e.g. Shop Collection"
-                          className={`w-full px-3 py-1.5 text-xs bg-white border rounded-lg focus:outline-none focus:ring-1 text-stone-900 placeholder:text-stone-400 ${
-                            fieldErrors.ctaText ? 'border-red-400 focus:ring-red-400' : 'border-stone-300 focus:ring-brand-primary'
-                          }`}
-                        />
-                        {fieldErrors.ctaText && <p className="mt-1 text-xs text-red-600">{fieldErrors.ctaText}</p>}
-                      </div>
-                      <div>
-                        <label htmlFor="ctaLink" className="block text-xs font-semibold text-stone-700 mb-1">
-                          Destination Link
-                        </label>
-                        <div className="relative">
-                          <LinkIcon className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3 h-3 text-stone-400 pointer-events-none" />
-                          <input
-                            type="text"
-                            id="ctaLink"
-                            name="ctaLink"
-                            value={formData.ctaLink}
-                            onChange={handleInputChange}
-                            maxLength={500}
-                            placeholder="/shop or /products?category=sofas"
-                            className="w-full pl-7 pr-3 py-1.5 text-xs bg-white border border-stone-300 rounded-lg focus:outline-none focus:ring-1 focus:ring-brand-primary text-stone-900 placeholder:text-stone-400 font-mono"
-                          />
-                        </div>
-                        {fieldErrors.ctaLink && <p className="mt-1 text-xs text-red-600">{fieldErrors.ctaLink}</p>}
-                      </div>
-                    </div>
-                  </ContentToggleRow>
-                </div>
-              ) : (
-                /* Overlay OFF: compact notice */
-                <div className="flex items-center justify-between p-3 rounded-lg border border-dashed border-stone-300 bg-stone-50/60">
-                  <span className="text-[11px] text-stone-500">
-                    No text will appear on this banner. Customers see edge-to-edge photography.
-                  </span>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => handleMasterOverlayToggle(true)}
-                    className="text-xs shrink-0 ml-3 inline-flex items-center space-x-1"
-                  >
-                    <Type className="w-3 h-3" />
-                    <span>Add Text</span>
-                  </Button>
-                </div>
-              )}
+                    ))}
+                    <HeroTextField name="eyebrow" label="Eyebrow (optional)" limit={100}
+                      placeholder="New collection" value={formData.eyebrow} onChange={handleInputChange}
+                      error={fieldErrors.eyebrow} />
+                  </div>
+                </fieldset>
+                {[
+                  ['primaryButton', 'Primary CTA'],
+                  ['secondaryButton', 'Secondary CTA'],
+                ].map(([key, title]) => (
+                  <HeroButtonFields key={key} buttonKey={key} title={title} button={formData[key]}
+                    onToggle={(visible) => toggleButton(key, visible)} onChange={handleInputChange} errors={fieldErrors} />
+                ))}
+              </div>
             </div>
           </SectionCard>
 
@@ -990,22 +635,7 @@ export function BannerFormPage() {
         <div className="xl:sticky xl:top-6 space-y-3">
 
           {/* Live preview card */}
-          <CompactBannerPreview
-            image={formData.image}
-            altText={formData.altText}
-            showTextOverlay={showTextOverlay}
-            showEyebrow={showEyebrow}
-            eyebrow={formData.eyebrow}
-            showTitle={showTitle}
-            title={formData.title}
-            showSubtitle={showSubtitle}
-            subtitle={formData.subtitle}
-            showCta={showCta}
-            ctaText={formData.ctaText}
-            ctaLink={formData.ctaLink}
-            isActive={formData.isActive}
-            sortOrder={Number(formData.sortOrder) || 0}
-          />
+          <BannerHeroPreview banner={formData} compact />
 
           {/* Configuration summary */}
           <div className="bg-white rounded-xl border border-stone-200 shadow-xs p-4">
