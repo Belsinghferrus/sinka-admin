@@ -18,9 +18,10 @@ export const offerService = {
    * @param {string} [params.status='all'] - 'all' | 'active' | 'inactive'
    * @returns {Promise<{ offers: Array, meta: { total: number, page: number, limit: number, totalPages: number } }>}
    */
-  async getOffers({ page = 1, limit = 20, status = 'all' } = {}) {
+  async getOffers({ page = 1, limit = 20, status = 'all' } = {}, signal) {
     const response = await apiClient.get('/admin/offers', {
       params: { page, limit, status },
+      ...(signal ? { signal } : {}),
     });
 
     return {

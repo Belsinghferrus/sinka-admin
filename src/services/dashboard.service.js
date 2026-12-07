@@ -16,9 +16,10 @@ export const dashboardService = {
    * @param {string} [period='7d'] - Time period ('7d', '14d', '30d', '90d', '1y')
    * @returns {Promise<object>} Complete business analytics payload
    */
-  async getDashboardAnalytics(period = '7d') {
+  async getDashboardAnalytics(period = '7d', signal) {
     const response = await apiClient.get('/admin/dashboard/analytics', {
-      params: { period }
+      params: { period },
+      ...(signal ? { signal } : {})
     });
 
     const data = response.data?.data;
@@ -35,9 +36,10 @@ export const dashboardService = {
    * @param {string} [range='7d'] - Time range ('7d', '14d', '30d', '90d', '1y')
    * @returns {Promise<{ range: string, series: Array<object> }>}
    */
-  async getOrdersAnalytics(range = '7d') {
+  async getOrdersAnalytics(range = '7d', signal) {
     const response = await apiClient.get('/admin/dashboard/orders-analytics', {
-      params: { range }
+      params: { range },
+      ...(signal ? { signal } : {})
     });
 
     const data = response.data?.data;

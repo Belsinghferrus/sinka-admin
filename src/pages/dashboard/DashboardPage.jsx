@@ -1,6 +1,7 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useCallback } from 'react';
 import { AlertCircle, Calendar } from 'lucide-react';
 import dashboardService from '../../services/dashboard.service.js';
+import useListQuery from '../../hooks/useListQuery.js';
 import {
   DashboardHeader,
   KpiOverviewCards,
@@ -20,37 +21,8 @@ import {
  */
 export function DashboardPage() {
   const [period, setPeriod] = useState('7d');
-  const [data, setData] = useState(null);
-  const [isLoading, setIsLoading] = useState(true);
-  const [isRefreshing, setIsRefreshing] = useState(false);
-  const [error, setError] = useState(null);
-
-  const fetchAnalytics = useCallback(async (selectedPeriod, isBackground = false) => {
-    if (isBackground) {
-      setIsRefreshing(true);
-    } else {
-      setIsLoading(true);
-    }
-    setError(null);
-
-    try {
-      const response = await dashboardService.getDashboardAnalytics(selectedPeriod);
-      setData(response);
-    } catch {
-      setError('Unable to load dashboard analytics');
-    } finally {
-      setIsLoading(false);
-      setIsRefreshing(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    fetchAnalytics(period);
-  }, [period, fetchAnalytics]);
-
-  const handleRefresh = () => {
-    fetchAnalytics(period, true);
-  };
+  const load = useCallback((_page, signal) => dashboardService.getDashboardAnalytics(period, signal), [period]);
+  const { data, error, initialLoading: isLoading, pending, refresh } = useListQuery(load);
 
   const revenuePeriodTotal =
     data?.revenue?.current ??
@@ -71,9 +43,9 @@ export function DashboardPage() {
       <DashboardHeader
         period={period}
         onPeriodChange={setPeriod}
-        onRefresh={handleRefresh}
+        onRefresh={refresh}
         isLoading={isLoading}
-        isRefreshing={isRefreshing}
+        isRefreshing={pending && !isLoading}
       />
 
       {/* Error Banner */}
@@ -88,7 +60,7 @@ export function DashboardPage() {
           </div>
           <button
             type="button"
-            onClick={() => fetchAnalytics(period)}
+            onClick={refresh}
             className="px-3.5 py-1.5 text-xs font-semibold rounded-md bg-brand-primary text-white hover:bg-brand-primary-hover transition-colors shrink-0 shadow-2xs"
           >
             Retry
@@ -102,11 +74,11 @@ export function DashboardPage() {
       {/* 3. Orders Overview + Customer Growth — Side-by-Side Analytics Row */}
       <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1.35fr)_minmax(0,0.85fr)] gap-5">
         <OrdersAnalyticsChart
-          trend={data?.orders?.trend}
+          trend={data?.orders?.trend ?? []}
           range={period}
           onRangeChange={setPeriod}
           isLoading={isLoading}
-          error={error}
+          error={error?.message ?? null}
         />
         <CustomerGrowthCard
           customers={data?.customers}

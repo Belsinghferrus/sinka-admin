@@ -1,4 +1,6 @@
-import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import { useState, useMemo, useRef, useCallback } from 'react';
+import { FilterTabs } from '../ui/FilterToolbar.jsx';
+import useListQuery from '../../hooks/useListQuery.js';
 import {
   TrendingUp,
   AlertCircle,
@@ -89,14 +91,14 @@ export function OrdersAnalyticsChart({
   error: controlledError,
 }) {
   const [internalRange, setInternalRange] = useState('7d');
-  const [internalData, setInternalData] = useState(null);
-  const [internalLoading, setInternalLoading] = useState(false);
-  const [internalError, setInternalError] = useState(null);
-
   const activeRange = controlledRange || internalRange;
   const isControlledData = Array.isArray(trend);
+  const load = useCallback((_page, signal) => dashboardService.getOrdersAnalytics(activeRange, signal), [activeRange]);
+  const { data: internalData, initialLoading: internalLoading, error: internalError, refresh } = useListQuery(
+    isControlledData ? null : load,
+  );
   const isLoading = controlledLoading !== undefined ? controlledLoading : internalLoading;
-  const error = controlledError !== undefined ? controlledError : internalError;
+  const error = controlledError !== undefined ? controlledError : internalError?.message;
 
   // Series visibility toggle state for all 8 canonical order lifecycle stages
   const [visibleSeries, setVisibleSeries] = useState({
@@ -113,26 +115,6 @@ export function OrdersAnalyticsChart({
   // Active hover tooltip state
   const [hoverIndex, setHoverIndex] = useState(null);
   const chartContainerRef = useRef(null);
-
-  const fetchAnalytics = useCallback(async (selectedRange) => {
-    if (isControlledData) return;
-    setInternalLoading(true);
-    setInternalError(null);
-    try {
-      const response = await dashboardService.getOrdersAnalytics(selectedRange);
-      setInternalData(response);
-    } catch (err) {
-      setInternalError(err.message || 'Unable to load order analytics.');
-    } finally {
-      setInternalLoading(false);
-    }
-  }, [isControlledData]);
-
-  useEffect(() => {
-    if (!isControlledData) {
-      fetchAnalytics(activeRange);
-    }
-  }, [activeRange, isControlledData, fetchAnalytics]);
 
   const handleRangeSelect = (newRange) => {
     if (onRangeChange) {
@@ -276,27 +258,13 @@ export function OrdersAnalyticsChart({
         </div>
 
         {/* Range Controls: 7D, 14D, 30D, 90D, 1Y */}
-        <div className="flex items-center space-x-1.5 self-start sm:self-auto bg-stone-100/90 p-1 rounded-lg border border-stone-200/80">
-          {RANGES.map((r) => {
-            const isActive = activeRange === r.key;
-            return (
-              <button
-                key={r.key}
-                type="button"
-                onClick={() => handleRangeSelect(r.key)}
-                disabled={isLoading && activeRange === r.key}
-                aria-pressed={isActive}
-                className={`px-3 py-1 text-xs font-semibold rounded-md transition-all duration-150 select-none focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary ${
-                  isActive
-                    ? 'bg-brand-primary text-white shadow-xs'
-                    : 'text-stone-600 hover:text-stone-900 hover:bg-stone-200/60'
-                }`}
-              >
-                {r.label}
-              </button>
-            );
-          })}
-        </div>
+        <FilterTabs
+          label="Orders analytics period"
+          className="max-w-full self-start rounded-lg border border-stone-200/80 bg-stone-100 sm:self-auto"
+          options={RANGES.map(({ key, label }) => ({ value: key, label }))}
+          value={activeRange}
+          onChange={handleRangeSelect}
+        />
       </div>
 
       {/* 2. Interactive KPI Mini-Chips */}
@@ -382,7 +350,7 @@ export function OrdersAnalyticsChart({
             </div>
             <button
               type="button"
-              onClick={() => fetchAnalytics(activeRange)}
+              onClick={refresh}
               className="inline-flex items-center space-x-1.5 px-3 py-1.5 bg-brand-primary text-white text-xs font-semibold rounded-md shadow-xs hover:bg-brand-primary-hover transition-colors"
             >
               <RefreshCw className="w-3.5 h-3.5" />

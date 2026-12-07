@@ -1,6 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, ChevronDown, Loader2, Search, X } from 'lucide-react';
+import SearchBar from './SearchBar.jsx';
+import { Check, ChevronDown, Loader2, X } from 'lucide-react';
 
 const panelHeight = 280;
 const gap = 6;
@@ -24,6 +25,7 @@ export default function CustomDropdown({
   className = '',
   emptyMessage = 'No results found',
   id,
+  renderLabel,
   'aria-label': accessibleLabel,
 }) {
   const autoId = useId();
@@ -211,7 +213,7 @@ export default function CustomDropdown({
           className={`flex h-10 w-full items-center justify-between gap-2 rounded-md border bg-white px-3 text-left text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/20 disabled:cursor-not-allowed disabled:bg-stone-100 disabled:text-stone-500 ${error ? 'border-red-500' : expanded ? 'border-brand-primary ring-2 ring-brand-primary/20' : 'border-stone-300 enabled:hover:border-stone-400 focus-visible:border-brand-primary'}`}
         >
           <span className={`flex-1 truncate ${showClear ? 'mr-7' : ''} ${selected && !isLoading ? 'text-stone-900' : 'text-stone-500'}`}>
-            {isLoading ? 'Loading…' : multiple && selectedValues.length ? `${selectedValues.length} selected` : selected?.label ?? placeholder}
+            {isLoading ? 'Loading…' : multiple && selectedValues.length ? `${selectedValues.length} selected` : (selected && renderLabel ? renderLabel(selected) : selected?.label) ?? placeholder}
           </span>
           {isLoading ? <Loader2 aria-hidden="true" className="size-4 shrink-0 animate-spin text-brand-primary" /> : <ChevronDown aria-hidden="true" className={`size-4 shrink-0 text-stone-500 transition-transform motion-reduce:transition-none ${expanded ? 'rotate-180' : ''}`} />}
         </button>
@@ -253,9 +255,9 @@ export default function CustomDropdown({
           className={`fixed z-[100] flex flex-col overflow-hidden rounded-md border border-stone-200 bg-white shadow-lg transition-[opacity,translate,visibility] duration-150 motion-reduce:transition-none ${expanded ? 'visible translate-y-0 opacity-100 starting:translate-y-1 starting:opacity-0' : 'invisible pointer-events-none translate-y-1 opacity-0'}`}
         >
           {searchable && (
-            <div className="relative shrink-0 border-b border-stone-200 p-2">
-              <Search className="pointer-events-none absolute left-4 top-1/2 size-4 -translate-y-1/2 text-stone-500" aria-hidden="true" />
-              <input
+            <div className="shrink-0 px-3 pb-1 pt-1">
+              <SearchBar
+                type="text"
                 ref={search}
                 role="combobox"
                 aria-label={`Search ${label ?? accessibleLabel ?? 'options'}`}
@@ -273,7 +275,6 @@ export default function CustomDropdown({
                   const matches = options.filter((option) => option.label.toLowerCase().includes(next.trim().toLowerCase()));
                   setActiveIndex(matches.findIndex((option) => !option.disabled));
                 }}
-                className="h-9 w-full rounded-md border border-stone-300 pl-8 pr-2 text-base text-stone-900 focus:border-brand-primary focus:outline-none focus:ring-2 focus:ring-brand-primary/20 sm:text-sm"
               />
             </div>
           )}
@@ -293,7 +294,7 @@ export default function CustomDropdown({
                   className={`flex min-h-8 items-center justify-between gap-2 rounded px-2.5 py-1.5 text-sm ${option.disabled ? 'cursor-not-allowed text-stone-400' : 'cursor-pointer text-stone-800'} ${checked || index === activeIndex ? 'bg-brand-primary-surface-hover text-brand-primary' : ''}`}
                 >
                   {multiple && <span aria-hidden="true" className={`grid size-4 shrink-0 place-items-center rounded border ${checked ? 'border-brand-primary bg-brand-primary text-white' : 'border-stone-300 bg-white'}`}>{checked && <Check className="size-3" />}</span>}
-                  <span className={`min-w-0 break-words ${multiple ? 'flex-1' : ''}`}>{option.label}</span>
+                  <span className={`min-w-0 break-words ${multiple ? 'flex-1' : ''}`}>{renderLabel ? renderLabel(option) : option.label}</span>
                   {!multiple && checked && <Check aria-hidden="true" className="size-4 shrink-0" />}
                 </li>
               );

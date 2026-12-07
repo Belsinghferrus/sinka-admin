@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
-import { Armchair, LayoutDashboard, ShoppingBag, Image as ImageIcon, Package, Tag, ShieldCheck, X, MessageSquare, FolderTree } from 'lucide-react';
+import { Armchair, LayoutDashboard, ShoppingBag, Image as ImageIcon, Package, Tag, ShieldCheck, X, MessageSquare, FolderTree, Inbox } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth.js';
 import { ROUTES } from '../../constants.js';
 
@@ -62,6 +62,11 @@ export function Sidebar({ isOpen, onClose }) {
       name: 'Reviews',
       path: ROUTES.REVIEWS,
       icon: MessageSquare,
+    },
+    {
+      name: 'Enquiries',
+      path: ROUTES.ENQUIRIES,
+      icon: Inbox,
     },
     {
       name: 'Promotional Offers',

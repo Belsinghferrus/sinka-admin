@@ -30,14 +30,14 @@ export const reviewService = {
     rating = 'all',
     productId = '',
     sort = 'createdAt:desc',
-  } = {}) {
+  } = {}, signal) {
     const query = { page, limit, sort };
     if (search && search.trim()) query.search = search.trim();
     if (status && status !== 'all') query.status = status;
     if (rating && rating !== 'all') query.rating = rating;
     if (productId && productId.trim()) query.productId = productId.trim();
 
-    const response = await apiClient.get('/admin/reviews', { params: query });
+    const response = await apiClient.get('/admin/reviews', { params: query, ...(signal ? { signal } : {}) });
 
     const data = response.data?.data;
     const reviews = Array.isArray(data?.reviews)

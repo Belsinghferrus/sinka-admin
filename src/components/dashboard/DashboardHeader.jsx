@@ -1,4 +1,5 @@
 import { RefreshCw } from 'lucide-react';
+import { FilterTabs } from '../ui/FilterToolbar.jsx';
 import { ORDERS_ANALYTICS_RANGES } from '../../constants.js';
 
 /**
@@ -32,32 +33,13 @@ export function DashboardHeader({
 
       {/* Period Selector Pills & Refresh Action */}
       <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
-        <div
-          role="radiogroup"
-          aria-label="Analytics Period"
-          className="flex items-center space-x-1 bg-stone-100 p-1 rounded-lg border border-stone-200/80"
-        >
-          {ORDERS_ANALYTICS_RANGES.map((r) => {
-            const isActive = period === r.key;
-            return (
-              <button
-                key={r.key}
-                type="button"
-                role="radio"
-                aria-checked={isActive}
-                onClick={() => onPeriodChange && onPeriodChange(r.key)}
-                disabled={isLoading && period === r.key}
-                className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-all select-none focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary ${
-                  isActive
-                    ? 'bg-brand-primary text-white shadow-xs'
-                    : 'text-stone-600 hover:text-stone-900 hover:bg-stone-200/60'
-                }`}
-              >
-                {r.label}
-              </button>
-            );
-          })}
-        </div>
+        <FilterTabs
+          label="Analytics Period"
+          className="max-w-full rounded-lg border border-stone-200/80 bg-stone-100"
+          options={ORDERS_ANALYTICS_RANGES.map(({ key, label }) => ({ value: key, label }))}
+          value={period}
+          onChange={onPeriodChange}
+        />
 
         {onRefresh && (
           <button

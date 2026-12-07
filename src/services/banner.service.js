@@ -26,12 +26,12 @@ export const bannerService = {
     search = '',
     isActive = 'all',
     sort = 'sortOrder:asc',
-  } = {}) {
+  } = {}, signal) {
     const query = { page, limit, sort };
     if (search && search.trim()) query.search = search.trim();
     if (isActive && isActive !== 'all') query.isActive = isActive;
 
-    const response = await apiClient.get('/admin/banners', { params: query });
+    const response = await apiClient.get('/admin/banners', { params: query, ...(signal ? { signal } : {}) });
 
     const banners = response.data?.data?.banners || [];
     const meta = response.data?.meta ||

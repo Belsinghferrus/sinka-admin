@@ -1,14 +1,15 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useCallback } from 'react';
+import FilterToolbar from '../../components/ui/FilterToolbar.jsx';
+import useListQuery, { emptyPage } from '../../hooks/useListQuery.js';
+import useDebouncedSearch from '../../hooks/useDebouncedSearch.js';
 import { Link } from 'react-router-dom';
 import {
   MessageSquare,
-  Search,
   Filter,
   Eye,
   CheckCircle2,
   XCircle,
   AlertCircle,
-  RotateCcw,
   RefreshCw,
   ChevronLeft,
   ChevronRight,
@@ -22,7 +23,6 @@ import {
 } from 'lucide-react';
 import reviewService from '../../services/review.service.js';
 import Button from '../../components/ui/Button.jsx';
-import CustomDropdown from '../../components/ui/CustomDropdown.jsx';
 import LoadingIndicator from '../../components/ui/LoadingIndicator.jsx';
 import StarRating from '../../components/reviews/StarRating.jsx';
 import ReviewStatusBadge from '../../components/reviews/ReviewStatusBadge.jsx';
@@ -35,15 +35,10 @@ export function ReviewsListPage() {
   const { user } = useAuth();
   const canModerate = user?.role === 'admin';
 
-  const [reviews, setReviews] = useState([]);
-  const [meta, setMeta] = useState({ total: 0, page: 1, limit: 10, totalPages: 1 });
-  const [counts, setCounts] = useState(null);
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState(null);
+  const [actionError, setError] = useState(null);
 
   // Filters & Search
-  const [search, setSearch] = useState('');
-  const [appliedSearch, setAppliedSearch] = useState('');
+  const { search, setSearch, query, flushSearch } = useDebouncedSearch();
   const [statusFilter, setStatusFilter] = useState('all'); // 'all' | 'PENDING' | 'APPROVED' | 'REJECTED'
   const [ratingFilter, setRatingFilter] = useState('all');
   const [sort, setSort] = useState('createdAt:desc');
@@ -63,74 +58,28 @@ export function ReviewsListPage() {
   const [feedback, setFeedback] = useState(null);
 
   // ── Fetch Reviews ───────────────────────────────────────────────────────────
-  const fetchReviews = useCallback(
-    async (page = 1) => {
-      setIsLoading(true);
-      setError(null);
-      try {
-        const data = await reviewService.getReviews({
-          page,
-          limit: 10,
-          search: appliedSearch,
-          status: statusFilter !== 'all' ? statusFilter : undefined,
-          rating: ratingFilter !== 'all' ? ratingFilter : undefined,
-          sort,
-        });
-
-        setReviews(data.reviews || []);
-        setMeta(data.meta || { total: 0, page: 1, limit: 10, totalPages: 1 });
-        if (data.counts) {
-          setCounts(data.counts);
-        }
-      } catch (err) {
-        console.warn('Reviews fetch error:', err);
-        let msg = 'Failed to load reviews from the backend.';
-        const status = err.status || err.response?.status;
-        if (status === 401) {
-          msg = 'Session expired. Please sign in again.';
-        } else if (status === 403) {
-          msg = 'Access denied. You do not have permission to view reviews.';
-        } else if (status === 404) {
-          msg = 'Review not found or reviews endpoint unavailable.';
-        } else if (status === 400 || status === 422) {
-          msg = err.response?.data?.message || err.message || 'Invalid request parameters.';
-        } else if (status === 409) {
-          msg = 'Review already exists or conflicting state detected.';
-        } else if (status >= 500) {
-          msg = 'Server error. Please try again later.';
-        } else if (err.code === 'NETWORK_ERROR' || !err.response) {
-          msg = 'Backend unavailable. Please verify your connection or try again shortly.';
-        } else if (err.response?.data?.message) {
-          msg = err.response.data.message;
-        }
-        setError(msg);
-      } finally {
-        setIsLoading(false);
-      }
-    },
-    [appliedSearch, statusFilter, ratingFilter, sort]
-  );
-
-  useEffect(() => {
-    fetchReviews(1);
-  }, [fetchReviews]);
-
-  // ── Search & Filter Handlers ────────────────────────────────────────────────
-  const handleSearchSubmit = (e) => {
-    e.preventDefault();
-    setAppliedSearch(search.trim());
-  };
+  const load = useCallback((page, signal) =>
+    reviewService.getReviews({
+      page, limit: 10, search: query,
+      status: statusFilter !== 'all' ? statusFilter : undefined,
+      rating: ratingFilter !== 'all' ? ratingFilter : undefined,
+      sort,
+    }, signal), [query, statusFilter, ratingFilter, sort]);
+  const { data, error: requestError, setError: setRequestError, pending, initialLoading: isLoading, setPage, refresh } = useListQuery(load);
+  const { reviews = [], meta = emptyPage } = data ?? {};
+  const counts = data?.counts;
+  const error = actionError || requestError?.message;
 
   const handleClearFilters = () => {
     setSearch('');
-    setAppliedSearch('');
+    setPage(1);
     setStatusFilter('all');
     setRatingFilter('all');
     setSort('createdAt:desc');
   };
 
   const hasActiveFilters = Boolean(
-    appliedSearch ||
+    search.trim() ||
       statusFilter !== 'all' ||
       ratingFilter !== 'all' ||
       sort !== 'createdAt:desc'
@@ -206,7 +155,7 @@ export function ReviewsListPage() {
       }
 
       // Refresh list immediately from backend
-      await fetchReviews(meta.page);
+      await refresh();
     } catch (err) {
       console.warn(`Review moderation action error [${actionType}]:`, err);
       let msg = `Failed to ${actionType} review.`;
@@ -286,8 +235,8 @@ export function ReviewsListPage() {
 
         <button
           type="button"
-          onClick={() => fetchReviews(meta.page)}
-          disabled={isLoading}
+          onClick={() => refresh()}
+          disabled={pending}
           className="inline-flex items-center space-x-1.5 px-3 py-1.5 text-xs font-semibold rounded-md border border-stone-300 bg-white text-stone-700 hover:bg-stone-50 transition-colors shadow-2xs self-start sm:self-auto cursor-pointer disabled:opacity-50"
           title="Refresh reviews"
           aria-label="Refresh reviews"
@@ -330,7 +279,7 @@ export function ReviewsListPage() {
           </div>
           <button
             type="button"
-            onClick={() => setError(null)}
+            onClick={() => { setError(null); setRequestError(null); }}
             className="text-red-700 hover:text-red-900 p-1 text-xs"
           >
             Dismiss
@@ -338,98 +287,28 @@ export function ReviewsListPage() {
         </div>
       )}
 
-      {/* ── Status Filter Tabs ────────────────────────────────────────────────── */}
-      <div className="border-b border-stone-200">
-        <nav className="flex space-x-2 overflow-x-auto pb-px" aria-label="Review status filters">
-          {statusTabs.map((tab) => {
-            const isActive = statusFilter === tab.key;
-            return (
-              <button
-                key={tab.key}
-                type="button"
-                onClick={() => setStatusFilter(tab.key)}
-                className={`flex items-center space-x-1.5 py-2.5 px-3 border-b-2 text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
-                  isActive
-                    ? 'border-brand-primary text-brand-primary'
-                    : 'border-transparent text-stone-500 hover:text-stone-800 hover:border-stone-300'
-                }`}
-                aria-current={isActive ? 'page' : undefined}
-              >
-                <span>{tab.label}</span>
-                {tab.count !== undefined && tab.count !== null && (
-                  <span
-                    className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono ${
-                      isActive
-                        ? 'bg-brand-primary/10 text-brand-primary font-bold'
-                        : 'bg-stone-100 text-stone-500'
-                    }`}
-                  >
-                    {tab.count}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </nav>
-      </div>
-
-      {/* ── Search & Filter Controls ──────────────────────────────────── */}
-      <div className="bg-white rounded-xl border border-stone-200 p-3.5 shadow-xs space-y-3">
-        <form onSubmit={handleSearchSubmit} className="flex flex-col sm:flex-row gap-2.5">
-          {/* Search Input */}
-          <div className="relative flex-1">
-            <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-stone-400 pointer-events-none" />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search by customer, product, title, or review content..."
-              className="w-full pl-9 pr-3 py-1.5 text-xs bg-stone-50/70 border border-stone-300 rounded-lg focus:outline-none focus:ring-1 focus:ring-brand-primary text-stone-900 placeholder:text-stone-400 transition-colors"
-            />
-          </div>
-
-          {/* Rating Filter Dropdown */}
-          <div className="sm:w-40">
-            <CustomDropdown aria-label="Filter by star rating" value={ratingFilter} onChange={setRatingFilter} options={REVIEW_RATING_FILTERS} />
-          </div>
-
-          {/* Sort Dropdown */}
-          <div className="sm:w-44">
-            <CustomDropdown
-              aria-label="Sort reviews"
-              value={sort}
-              onChange={setSort}
-              options={[
-                { value: 'createdAt:desc', label: 'Newest First' },
-                { value: 'createdAt:asc', label: 'Oldest First' },
-                { value: 'rating:desc', label: 'Highest Rating' },
-                { value: 'rating:asc', label: 'Lowest Rating' },
-              ]}
-            />
-          </div>
-
-          {/* Search Button */}
-          <Button type="submit" variant="secondary" size="sm" className="shrink-0 text-xs">
-            Search
-          </Button>
-
-          {/* Clear Filters Button */}
-          {hasActiveFilters && (
-            <button
-              type="button"
-              onClick={handleClearFilters}
-              className="p-1.5 text-stone-500 hover:text-stone-800 hover:bg-stone-100 rounded-md transition-colors shrink-0"
-              title="Reset all filters"
-              aria-label="Clear all filters"
-            >
-              <RotateCcw className="w-4 h-4" />
-            </button>
-          )}
-        </form>
-      </div>
+      <FilterToolbar
+        tabs={{
+          label: 'Review status filters', value: statusFilter, onChange: setStatusFilter,
+          options: statusTabs.map(({ key, ...tab }) => ({ ...tab, value: key })),
+        }}
+        search={{ label: 'Search reviews', placeholder: 'Search by customer, product, title, or review content...', value: search, onChange: setSearch, onApply: flushSearch }}
+        filters={[{ label: 'Filter by star rating', value: ratingFilter, onChange: setRatingFilter, options: REVIEW_RATING_FILTERS }]}
+        sort={{
+          label: 'Sort reviews', value: sort, onChange: setSort,
+          options: [
+            { value: 'createdAt:desc', label: 'Newest First' }, { value: 'createdAt:asc', label: 'Oldest First' },
+            { value: 'rating:desc', label: 'Highest Rating' }, { value: 'rating:asc', label: 'Lowest Rating' },
+          ],
+        }}
+        count={data?.meta?.total}
+        pending={pending}
+        canReset={hasActiveFilters}
+        onReset={handleClearFilters}
+      />
 
       {/* ── Data Table / Card Container ───────────────────────────────────────── */}
-      <div className="bg-white rounded-xl border border-stone-200 shadow-xs overflow-hidden">
+      <div className="bg-white rounded-xl border border-stone-200 shadow-xs overflow-hidden" aria-busy={pending}>
         {isLoading ? (
           <div className="py-20 flex flex-col items-center justify-center space-y-3 font-sans">
             <LoadingIndicator size="md" message="Loading customer reviews from Sinka backend..." />
@@ -450,11 +329,6 @@ export function ReviewsListPage() {
                   : 'Customer product reviews submitted on the Sinka storefront will appear here for moderation.'}
               </p>
             </div>
-            {hasActiveFilters && (
-              <Button variant="outline" size="sm" onClick={handleClearFilters} className="text-xs">
-                Clear Filters
-              </Button>
-            )}
           </div>
         ) : (
           /* Desktop & Tablet Responsive Table */
@@ -664,8 +538,8 @@ export function ReviewsListPage() {
             <div className="flex items-center space-x-1">
               <button
                 type="button"
-                onClick={() => fetchReviews(meta.page - 1)}
-                disabled={meta.page <= 1}
+                onClick={() => setPage(meta.page - 1)}
+                disabled={pending || meta.page <= 1}
                 className="px-2.5 py-1.5 border border-stone-300 rounded-md bg-white text-stone-700 hover:bg-stone-100 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
                 aria-label="Previous page"
               >
@@ -678,8 +552,8 @@ export function ReviewsListPage() {
 
               <button
                 type="button"
-                onClick={() => fetchReviews(meta.page + 1)}
-                disabled={meta.page >= meta.totalPages}
+                onClick={() => setPage(meta.page + 1)}
+                disabled={pending || meta.page >= meta.totalPages}
                 className="px-2.5 py-1.5 border border-stone-300 rounded-md bg-white text-stone-700 hover:bg-stone-100 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
                 aria-label="Next page"
               >

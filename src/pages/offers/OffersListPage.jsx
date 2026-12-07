@@ -1,4 +1,6 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useCallback } from 'react';
+import FilterToolbar from '../../components/ui/FilterToolbar.jsx';
+import useListQuery, { emptyPage } from '../../hooks/useListQuery.js';
 import { Link } from 'react-router-dom';
 import {
   Tag,
@@ -21,11 +23,8 @@ import LoadingIndicator from '../../components/ui/LoadingIndicator.jsx';
 import { ROUTES } from '../../constants.js';
 
 export function OffersListPage() {
-  const [offers, setOffers] = useState([]);
-  const [meta, setMeta] = useState({ total: 0, page: 1, limit: 10, totalPages: 1 });
   const [statusFilter, setStatusFilter] = useState('all'); // 'all' | 'active' | 'inactive'
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState(null);
+  const [actionError, setError] = useState(null);
 
   // Status toggle & delete action state
   const [actionInProgress, setActionInProgress] = useState(null);
@@ -39,23 +38,15 @@ export function OffersListPage() {
   // Feedback message
   const [successBanner, setSuccessBanner] = useState(null);
 
-  const fetchOffers = useCallback(async (page = 1, status = statusFilter) => {
-    setIsLoading(true);
-    setError(null);
-    try {
-      const data = await offerService.getOffers({ page, limit: 10, status });
-      setOffers(data.offers);
-      setMeta(data.meta);
-    } catch (err) {
-      setError(err.message || 'Failed to load promotional offers.');
-    } finally {
-      setIsLoading(false);
-    }
-  }, [statusFilter]);
+  const load = useCallback((page, signal) =>
+    offerService.getOffers({ page, limit: 10, status: statusFilter }, signal), [statusFilter]);
+  const { data, setData, error: requestError, pending, initialLoading: isLoading, setPage, refresh } = useListQuery(load);
+  const { offers = [], meta = emptyPage } = data ?? {};
+  const error = actionError || requestError?.message;
 
-  useEffect(() => {
-    fetchOffers(1, statusFilter);
-  }, [fetchOffers, statusFilter]);
+  function setOffers(update) {
+    setData((current) => ({ ...current, offers: typeof update === 'function' ? update(current.offers) : update }));
+  }
 
   const handleStatusToggle = async (offer) => {
     const newStatus = !offer.isActive;
@@ -84,7 +75,7 @@ export function OffersListPage() {
       setDeleteCandidate(null);
       setSuccessBanner('Promotional offer deleted successfully.');
       setTimeout(() => setSuccessBanner(null), 4000);
-      fetchOffers(meta.page, statusFilter);
+      refresh();
     } catch (err) {
       setError(err.message || 'Failed to delete offer.');
     } finally {
@@ -183,7 +174,7 @@ export function OffersListPage() {
           <div className="pl-6">
             <button
               type="button"
-              onClick={() => fetchOffers(meta.page, statusFilter)}
+              onClick={() => refresh()}
               className="text-xs font-semibold text-red-800 underline hover:text-red-950"
             >
               Retry
@@ -192,30 +183,21 @@ export function OffersListPage() {
         </div>
       )}
 
-      {/* Status Filter Tabs */}
-      <div className="flex items-center space-x-2 border-b border-stone-200">
-        {[
-          { key: 'all', label: 'All Offers' },
-          { key: 'active', label: 'Active Only' },
-          { key: 'inactive', label: 'Inactive' },
-        ].map((tab) => (
-          <button
-            key={tab.key}
-            type="button"
-            onClick={() => setStatusFilter(tab.key)}
-            className={`pb-2.5 px-3 text-xs font-medium border-b-2 transition-colors ${
-              statusFilter === tab.key
-                ? 'border-brand-primary text-brand-primary font-semibold'
-                : 'border-transparent text-stone-500 hover:text-stone-800 hover:border-stone-300'
-            }`}
-          >
-            {tab.label}
-          </button>
-        ))}
-      </div>
+      <FilterToolbar
+        tabs={{
+          label: 'Offer status filters', value: statusFilter, onChange: setStatusFilter,
+          options: [
+            { value: 'all', label: 'All Offers' }, { value: 'active', label: 'Active Only' }, { value: 'inactive', label: 'Inactive' },
+          ],
+        }}
+        count={data?.meta?.total}
+        pending={pending}
+        canReset={statusFilter !== 'all'}
+        onReset={() => { setStatusFilter('all'); setPage(1); }}
+      />
 
       {/* Offers Table or State */}
-      <div className="bg-white rounded-lg border border-stone-200 shadow-xs overflow-hidden">
+      <div className="bg-white rounded-lg border border-stone-200 shadow-xs overflow-hidden" aria-busy={pending}>
         {isLoading ? (
           <div className="py-16">
             <LoadingIndicator message="Loading promotional offers..." size="md" />
@@ -373,8 +355,8 @@ export function OffersListPage() {
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() => fetchOffers(meta.page - 1, statusFilter)}
-                disabled={meta.page <= 1 || isLoading}
+                onClick={() => setPage(meta.page - 1)}
+                disabled={pending || meta.page <= 1}
                 icon={<ChevronLeft className="w-3.5 h-3.5 mr-1" />}
               >
                 Previous
@@ -382,8 +364,8 @@ export function OffersListPage() {
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() => fetchOffers(meta.page + 1, statusFilter)}
-                disabled={meta.page >= meta.totalPages || isLoading}
+                onClick={() => setPage(meta.page + 1)}
+                disabled={pending || meta.page >= meta.totalPages}
                 rightIcon={<ChevronRight className="w-3.5 h-3.5 ml-1" />}
               >
                 Next

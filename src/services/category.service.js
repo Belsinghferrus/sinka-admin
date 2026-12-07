@@ -1,8 +1,8 @@
 import apiClient from '../lib/api.js';
 
 export const categoryService = {
-  async getCategories(status = 'all') {
-    const response = await apiClient.get('/admin/categories', { params: status === 'all' ? {} : { status } });
+  async getCategories(status = 'all', signal) {
+    const response = await apiClient.get('/admin/categories', { params: status === 'all' ? {} : { status }, ...(signal ? { signal } : {}) });
     return response.data?.data || { categories: [], subcategories: [] };
   },
   async getCategory(id) {

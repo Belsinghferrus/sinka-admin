@@ -1,9 +1,11 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useCallback } from 'react';
+import FilterToolbar from '../../components/ui/FilterToolbar.jsx';
+import useListQuery, { emptyPage } from '../../hooks/useListQuery.js';
+import useDebouncedSearch from '../../hooks/useDebouncedSearch.js';
 import { Link } from 'react-router-dom';
 import {
   Image as ImageIcon,
   Plus,
-  Search,
   Filter,
   Eye,
   Edit2,
@@ -31,14 +33,10 @@ import { getBannerContent, getVisibleBannerButtons } from '../../components/bann
 import { ROUTES } from '../../constants.js';
 
 export function BannersListPage() {
-  const [banners, setBanners] = useState([]);
-  const [meta, setMeta] = useState({ total: 0, page: 1, limit: 10, totalPages: 1 });
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState(null);
+  const [actionError, setError] = useState(null);
 
   // Filters & Search state
-  const [search, setSearch] = useState('');
-  const [appliedSearch, setAppliedSearch] = useState('');
+  const { search, setSearch, query, flushSearch } = useDebouncedSearch();
   const [statusFilter, setStatusFilter] = useState('all'); // 'all' | 'true' | 'false'
 
   // Action states
@@ -52,47 +50,21 @@ export function BannersListPage() {
   // Feedback notifications
   const [feedback, setFeedback] = useState(null);
 
-  const fetchBanners = useCallback(
-    async (page = 1) => {
-      setIsLoading(true);
-      setError(null);
-      try {
-        const data = await bannerService.getBanners({
-          page,
-          limit: 20,
-          search: appliedSearch,
-          isActive: statusFilter,
-          sort: 'sortOrder:asc',
-        });
+  const load = useCallback(async (page, signal) => {
+    const result = await bannerService.getBanners({ page, limit: 20, search: query, isActive: statusFilter, sort: 'sortOrder:asc' }, signal);
+    return { ...result, banners: [...result.banners].sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0)) };
+  }, [query, statusFilter]);
+  const { data, setData, error: requestError, setError: setRequestError, pending, initialLoading: isLoading, setPage, refresh } = useListQuery(load);
+  const { banners = [], meta = emptyPage } = data ?? {};
+  const error = actionError || requestError?.message;
 
-        // Ensure banners are sorted by sortOrder ascending
-        const sorted = [...(data.banners || [])].sort(
-          (a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0)
-        );
-
-        setBanners(sorted);
-        setMeta(data.meta || { total: sorted.length, page, limit: 20, totalPages: 1 });
-      } catch (err) {
-        setError(err.message || 'Failed to load homepage banners.');
-      } finally {
-        setIsLoading(false);
-      }
-    },
-    [appliedSearch, statusFilter]
-  );
-
-  useEffect(() => {
-    fetchBanners(1);
-  }, [fetchBanners]);
-
-  const handleSearchSubmit = (e) => {
-    e.preventDefault();
-    setAppliedSearch(search.trim());
-  };
+  function setBanners(update) {
+    setData((current) => ({ ...current, banners: typeof update === 'function' ? update(current.banners) : update }));
+  }
 
   const handleClearFilters = () => {
     setSearch('');
-    setAppliedSearch('');
+    setPage(1);
     setStatusFilter('all');
   };
 
@@ -150,7 +122,7 @@ export function BannersListPage() {
       setTimeout(() => setFeedback(null), 3000);
     } catch (err) {
       setError(err.message || 'Failed to reorder banners. Rolling back...');
-      fetchBanners(meta.page);
+      refresh();
     } finally {
       setActionInProgress(null);
     }
@@ -186,7 +158,7 @@ export function BannersListPage() {
       setTimeout(() => setFeedback(null), 3000);
     } catch (err) {
       setError(err.message || 'Failed to reorder banners. Rolling back...');
-      fetchBanners(meta.page);
+      refresh();
     } finally {
       setActionInProgress(null);
     }
@@ -207,7 +179,7 @@ export function BannersListPage() {
         message: 'Homepage banner removed successfully.',
       });
       setTimeout(() => setFeedback(null), 4000);
-      fetchBanners(meta.page);
+      refresh();
     } catch (err) {
       setError(err.message || 'Failed to delete banner.');
     } finally {
@@ -310,7 +282,7 @@ export function BannersListPage() {
           </div>
           <button
             type="button"
-            onClick={() => setError(null)}
+            onClick={() => { setError(null); setRequestError(null); }}
             className="text-red-500 hover:text-red-700 p-1"
           >
             <X className="w-4 h-4" />
@@ -318,104 +290,22 @@ export function BannersListPage() {
         </div>
       )}
 
-      {/* Filter and Search Bar */}
-      <div className="p-4 rounded-xl bg-white border border-stone-200 shadow-xs space-y-3">
-        <div className="flex flex-col md:flex-row gap-3 items-stretch md:items-center justify-between">
-          {/* Keyword Search */}
-          <form onSubmit={handleSearchSubmit} className="relative flex-1">
-            <Search className="w-4 h-4 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search by title, eyebrow, subtitle, or CTA..."
-              className="w-full pl-9 pr-24 py-2 text-sm bg-stone-50 border border-stone-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-brand-primary focus:bg-white text-stone-900 transition-colors"
-            />
-            <div className="absolute right-1.5 top-1/2 -translate-y-1/2 flex items-center space-x-1">
-              {search && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSearch('');
-                    setAppliedSearch('');
-                  }}
-                  className="p-1 text-stone-400 hover:text-stone-600 rounded"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              )}
-              <Button type="submit" variant="secondary" size="sm" className="text-xs px-2.5 py-1">
-                Search
-              </Button>
-            </div>
-          </form>
-
-          {/* Status Filter Tabs */}
-          <div className="flex items-center space-x-2">
-            <div className="inline-flex rounded-lg border border-stone-200 bg-stone-50 p-1">
-              <button
-                type="button"
-                onClick={() => setStatusFilter('all')}
-                className={`px-3 py-1 text-xs font-medium rounded-md transition-colors ${
-                  statusFilter === 'all'
-                    ? 'bg-white text-stone-900 shadow-xs font-semibold'
-                    : 'text-stone-600 hover:text-stone-900'
-                }`}
-              >
-                All
-              </button>
-              <button
-                type="button"
-                onClick={() => setStatusFilter('true')}
-                className={`px-3 py-1 text-xs font-medium rounded-md transition-colors ${
-                  statusFilter === 'true'
-                    ? 'bg-white text-stone-900 shadow-xs font-semibold'
-                    : 'text-stone-600 hover:text-stone-900'
-                }`}
-              >
-                Active
-              </button>
-              <button
-                type="button"
-                onClick={() => setStatusFilter('false')}
-                className={`px-3 py-1 text-xs font-medium rounded-md transition-colors ${
-                  statusFilter === 'false'
-                    ? 'bg-white text-stone-900 shadow-xs font-semibold'
-                    : 'text-stone-600 hover:text-stone-900'
-                }`}
-              >
-                Inactive
-              </button>
-            </div>
-
-            {(appliedSearch || statusFilter !== 'all') && (
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={handleClearFilters}
-                className="text-xs text-stone-500 hover:text-stone-800"
-              >
-                <RotateCcw className="w-3 h-3 mr-1" />
-                Reset
-              </Button>
-            )}
-          </div>
-        </div>
-
-        {/* Results summary */}
-        <div className="flex items-center justify-between text-xs text-stone-500 pt-2 border-t border-stone-100">
-          <span>
-            Showing <strong className="text-stone-800">{banners.length}</strong> of{' '}
-            <strong className="text-stone-800">{meta.total}</strong> banners
-          </span>
-          <span className="italic text-[11px] text-stone-400">
-            Use the ▲ and ▼ buttons to adjust carousel display priority
-          </span>
-        </div>
-      </div>
+      <FilterToolbar
+        tabs={{
+          label: 'Banner status filters', value: statusFilter, onChange: setStatusFilter,
+          options: [
+            { value: 'all', label: 'All Banners' }, { value: 'true', label: 'Active' }, { value: 'false', label: 'Inactive' },
+          ],
+        }}
+        search={{ label: 'Search homepage banners', placeholder: 'Search by title, eyebrow, subtitle, or CTA...', value: search, onChange: setSearch, onApply: flushSearch }}
+        count={data?.meta?.total}
+        pending={pending}
+        canReset={Boolean(search.trim() || statusFilter !== 'all')}
+        onReset={handleClearFilters}
+      />
 
       {/* Main Table or Loading/Empty state */}
-      <div className="bg-white rounded-xl border border-stone-200 shadow-xs overflow-hidden">
+      <div className="bg-white rounded-xl border border-stone-200 shadow-xs overflow-hidden" aria-busy={pending}>
         {isLoading ? (
           <div className="py-20 flex flex-col items-center justify-center">
             <LoadingIndicator size="lg" message="Loading homepage banners..." />
@@ -427,15 +317,11 @@ export function BannersListPage() {
             </div>
             <h3 className="text-sm font-semibold text-stone-900">No homepage banners found</h3>
             <p className="text-xs text-stone-500 max-w-sm mx-auto mt-1 mb-4">
-              {appliedSearch || statusFilter !== 'all'
+              {query || statusFilter !== 'all'
                 ? 'No banners match your active filters. Try adjusting your query or resetting.'
                 : 'Get started by creating your first storefront hero carousel banner.'}
             </p>
-            {appliedSearch || statusFilter !== 'all' ? (
-              <Button variant="outline" size="sm" onClick={handleClearFilters}>
-                Clear Filters
-              </Button>
-            ) : (
+            {!(query || statusFilter !== 'all') && (
               <Link to={ROUTES.BANNERS_NEW}>
                 <Button variant="primary" size="sm" className="inline-flex items-center space-x-1.5">
                   <Plus className="w-3.5 h-3.5" />
@@ -659,8 +545,8 @@ export function BannersListPage() {
               <Button
                 variant="outline"
                 size="sm"
-                disabled={meta.page <= 1}
-                onClick={() => fetchBanners(meta.page - 1)}
+                disabled={pending || meta.page <= 1}
+                onClick={() => setPage(meta.page - 1)}
                 className="text-xs"
               >
                 <ChevronLeft className="w-3.5 h-3.5 mr-1" />
@@ -669,8 +555,8 @@ export function BannersListPage() {
               <Button
                 variant="outline"
                 size="sm"
-                disabled={meta.page >= meta.totalPages}
-                onClick={() => fetchBanners(meta.page + 1)}
+                disabled={pending || meta.page >= meta.totalPages}
+                onClick={() => setPage(meta.page + 1)}
                 className="text-xs"
               >
                 Next

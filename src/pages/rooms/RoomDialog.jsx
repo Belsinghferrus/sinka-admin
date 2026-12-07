@@ -2,8 +2,14 @@ import { useEffect, useId, useRef } from 'react';
 import { X } from 'lucide-react';
 import Button from '../../components/ui/Button.jsx';
 
-export default function RoomDialog({ title, subtitle, icon, children, footer, busy = false, compact = false, onClose, onSubmit }) {
+const exitDuration = 200;
+
+export default function RoomDialog({
+  title, subtitle, icon, headerAside, children, footer, busy = false, compact = false,
+  animated = false, appearance, onClose, onSubmit,
+}) {
   const dialog = useRef(null);
+  const closeTimer = useRef(null);
   const Icon = icon;
   const titleId = useId();
   const subtitleId = useId();
@@ -15,18 +21,31 @@ export default function RoomDialog({ title, subtitle, icon, children, footer, bu
     element.showModal();
     element.querySelector('[data-initial-focus]')?.focus({ preventScroll: true });
     return () => {
+      window.clearTimeout(closeTimer.current);
       element.close();
       if (trigger instanceof HTMLElement && trigger.isConnected) trigger.focus({ preventScroll: true });
     };
   }, []);
+
+  function closeDialog() {
+    if (busy || closeTimer.current !== null) return;
+    if (!animated || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      onClose();
+      return;
+    }
+    dialog.current.close();
+    closeTimer.current = window.setTimeout(onClose, exitDuration);
+  }
+
+  const defaultAppearance = `rounded-2xl shadow-2xl ${compact ? 'max-w-md' : 'max-w-[54rem]'}`;
 
   return (
     <dialog
       ref={dialog}
       aria-labelledby={titleId}
       aria-describedby={subtitle ? subtitleId : undefined}
-      onCancel={(event) => { event.preventDefault(); if (!busy) onClose(); }}
-      className={`fixed inset-0 m-auto max-h-[90dvh] w-[calc(100%-1.5rem)] overflow-hidden rounded-2xl border border-stone-200 bg-white p-0 shadow-2xl backdrop:bg-stone-950/40 backdrop:backdrop-blur-[2px] ${compact ? 'max-w-md' : 'max-w-[54rem]'}`}
+      onCancel={(event) => { event.preventDefault(); closeDialog(); }}
+      className={`fixed inset-0 m-auto max-h-[90dvh] w-[calc(100%-1.5rem)] overflow-hidden border border-stone-200 bg-white p-0 backdrop:bg-stone-950/40 backdrop:backdrop-blur-[2px] ${appearance ?? defaultAppearance} ${animated ? 'opacity-0 transition-[opacity,display,overlay] transition-discrete duration-200 open:opacity-100 starting:open:opacity-0 backdrop:opacity-0 backdrop:transition-opacity backdrop:duration-200 open:backdrop:opacity-100 starting:open:backdrop:opacity-0 motion-reduce:transition-none motion-reduce:backdrop:transition-none' : ''}`}
     >
       <Container onSubmit={onSubmit} className="flex max-h-[calc(90dvh-2px)] min-w-0 flex-col">
         <header className="flex shrink-0 items-start gap-3 border-b border-stone-200 px-4 py-4 sm:px-6">
@@ -37,12 +56,13 @@ export default function RoomDialog({ title, subtitle, icon, children, footer, bu
             <h2 id={titleId} className="break-words text-lg font-semibold sm:text-xl">{title}</h2>
             {subtitle && <p id={subtitleId} className="mt-0.5 text-sm text-stone-600">{subtitle}</p>}
           </div>
-          <Button variant="ghost" size="sm" aria-label="Close dialog" disabled={busy} onClick={onClose}>
+          {headerAside}
+          <Button variant="ghost" size="sm" aria-label="Close dialog" disabled={busy} onClick={closeDialog}>
             <X className="size-5" aria-hidden="true" />
           </Button>
         </header>
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6">{children}</div>
-        {footer && <footer className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-stone-200 px-4 py-3 sm:px-6">{footer}</footer>}
+        {footer && <footer className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-stone-200 px-4 py-3 sm:px-6">{typeof footer === 'function' ? footer(closeDialog) : footer}</footer>}
       </Container>
     </dialog>
   );

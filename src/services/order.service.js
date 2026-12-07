@@ -32,7 +32,7 @@ export const orderService = {
     startDate = '',
     endDate = '',
     sort = 'createdAt:desc',
-  } = {}) {
+  } = {}, signal) {
     const query = { page, limit, sort };
     if (search && search.trim()) query.search = search.trim();
     if (status && status !== 'all') query.status = status;
@@ -40,7 +40,7 @@ export const orderService = {
     if (startDate && startDate.trim()) query.startDate = startDate.trim();
     if (endDate && endDate.trim()) query.endDate = endDate.trim();
 
-    const response = await apiClient.get('/admin/orders', { params: query });
+    const response = await apiClient.get('/admin/orders', { params: query, ...(signal ? { signal } : {}) });
 
     const orders = response.data?.data?.orders || [];
     const meta =

@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ChevronDown, ChevronRight, FolderTree, Plus, Search, Pencil, Trash2 } from 'lucide-react';
+import { useCallback, useMemo, useState } from 'react';
+import FilterToolbar from '../../components/ui/FilterToolbar.jsx';
+import useListQuery from '../../hooks/useListQuery.js';
+import { ChevronDown, ChevronRight, FolderTree, Plus, Pencil, Trash2 } from 'lucide-react';
 import categoryService from '../../services/category.service.js';
 import productService from '../../services/product.service.js';
 import Button from '../../components/ui/Button.jsx';
-import CustomDropdown from '../../components/ui/CustomDropdown.jsx';
 import LoadingIndicator from '../../components/ui/LoadingIndicator.jsx';
 import CategoryFormModal from './CategoryFormModal.jsx';
 
@@ -12,13 +13,10 @@ function slugify(value) {
 }
 
 export default function CategoriesPage() {
-  const [categories, setCategories] = useState([]);
-  const [subcategories, setSubcategories] = useState([]);
   const [expanded, setExpanded] = useState({});
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('all');
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+  const [actionError, setError] = useState('');
   const [feedback, setFeedback] = useState('');
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState(null);
@@ -32,25 +30,12 @@ export default function CategoriesPage() {
   const [formError, setFormError] = useState('');
   const [deleteCandidate, setDeleteCandidate] = useState(null);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError('');
-    try {
-      const data = await categoryService.getCategories(status);
-      setCategories(data.categories || []);
-      setSubcategories(data.subcategories || []);
-    } catch (err) {
-      setError(err.message || 'Failed to load categories.');
-    } finally {
-      setLoading(false);
-    }
-  }, [status]);
-
-  useEffect(() => {
-    load();
-  }, [load]);
+  const load = useCallback((_page, signal) => categoryService.getCategories(status, signal), [status]);
+  const { data, error: requestError, initialLoading: loading, pending, refresh } = useListQuery(load);
+  const error = actionError || requestError?.message;
 
   const visibleCategories = useMemo(() => {
+    const { categories = [], subcategories = [] } = data ?? {};
     const term = search.trim().toLowerCase();
     if (!term) return categories;
     return categories.filter((category) =>
@@ -60,7 +45,9 @@ export default function CategoriesPage() {
         sub.name.toLowerCase().includes(term)
       )
     );
-  }, [categories, subcategories, search]);
+  }, [data, search]);
+
+  const subcategories = data?.subcategories ?? [];
 
   const openForm = (category = null, parent = null) => {
     setFormError('');
@@ -103,7 +90,7 @@ export default function CategoriesPage() {
       }
       setFeedback(editing ? 'Category updated successfully.' : 'Category created successfully.');
       setFormOpen(false);
-      await load();
+      refresh();
       setTimeout(() => setFeedback(''), 4000);
     } catch (err) {
       setFormError(err.message || 'Failed to save category.');
@@ -123,7 +110,7 @@ export default function CategoriesPage() {
       await categoryService.deleteCategory(deleteCandidate._id || deleteCandidate.id);
       setFeedback('Category deleted successfully.');
       setDeleteCandidate(null);
-      await load();
+      refresh();
       setTimeout(() => setFeedback(''), 4000);
     } catch (err) {
       setError(err.message || 'Failed to delete category.');
@@ -146,23 +133,19 @@ export default function CategoriesPage() {
       {feedback && <div role="status" className="p-3 rounded-lg border border-emerald-200 bg-emerald-50 text-sm text-emerald-800">{feedback}</div>}
       {error && <div role="alert" className="p-3 rounded-lg border border-red-200 bg-red-50 text-sm text-red-800">{error}</div>}
 
-      <div className="flex flex-col sm:flex-row gap-3">
-        <div className="relative flex-1">
-          <Search className="w-4 h-4 text-stone-400 absolute left-3 top-3" />
-          <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search categories..." className="w-full pl-9 pr-3 py-2 text-sm border border-stone-300 rounded-md" />
-        </div>
-        <CustomDropdown
-          aria-label="Filter by category status"
-          className="sm:w-40"
-          value={status}
-          onChange={setStatus}
-          options={[
-            { value: 'all', label: 'All Statuses' },
-            { value: 'active', label: 'Active' },
-            { value: 'inactive', label: 'Inactive' },
-          ]}
-        />
-      </div>
+      <FilterToolbar
+        search={{ label: 'Search categories', placeholder: 'Search categories...', value: search, onChange: setSearch }}
+        filters={[{
+          label: 'Filter by category status', value: status, onChange: setStatus,
+          options: [
+            { value: 'all', label: 'All Statuses' }, { value: 'active', label: 'Active' }, { value: 'inactive', label: 'Inactive' },
+          ],
+        }]}
+        count={data ? visibleCategories.length : undefined}
+        pending={pending}
+        canReset={Boolean(search.trim() || status !== 'all')}
+        onReset={() => { setSearch(''); setStatus('all'); }}
+      />
 
       <div className="bg-white border border-stone-200 rounded-lg overflow-hidden">
         {loading ? (
@@ -225,7 +208,7 @@ export default function CategoriesPage() {
 
       {formOpen && (
         <CategoryFormModal
-          categories={categories}
+          categories={data?.categories ?? []}
           editing={Boolean(editing)}
           parentId={parentId}
           form={form}

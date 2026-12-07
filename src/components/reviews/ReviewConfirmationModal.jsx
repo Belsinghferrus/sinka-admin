@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -28,8 +28,15 @@ export function ReviewConfirmationModal({
   onClose,
   onConfirm,
   isProcessing = false,
+  confirmation,
 }) {
   const [reason, setReason] = useState('');
+  const closeButton = useRef(null);
+  const isEnquiryConfirmation = Boolean(confirmation);
+
+  useEffect(() => {
+    if (isOpen && isEnquiryConfirmation) closeButton.current?.focus();
+  }, [isOpen, isEnquiryConfirmation]);
 
   useEffect(() => {
     if (isOpen) {
@@ -49,19 +56,20 @@ export function ReviewConfirmationModal({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen, onClose, isProcessing]);
 
-  if (!isOpen || !review || !actionType) return null;
+  if (!isOpen || (!confirmation && (!review || !actionType))) return null;
 
   const isApprove = actionType === 'approve';
   const isDelete = actionType === 'delete';
+  const isPrimary = isApprove || Boolean(confirmation);
   const isReject = actionType === 'reject';
 
   const customerName =
-    review.customer?.name ||
-    review.userName ||
-    review.customerName ||
-    review.authorName ||
+    review?.customer?.name ||
+    review?.userName ||
+    review?.customerName ||
+    review?.authorName ||
     'this customer';
-  const productName = review.product?.name || review.productName || 'the product';
+  const productName = review?.product?.name || review?.productName || 'the product';
 
   const handleConfirm = () => {
     onConfirm(review, reason);
@@ -80,12 +88,14 @@ export function ReviewConfirmationModal({
           <div className="flex items-center space-x-2.5">
             <span
               className={`p-1.5 rounded-md ${
-                isApprove
+                isPrimary
                   ? 'bg-emerald-100 text-emerald-800'
                   : 'bg-rose-100 text-rose-800'
               }`}
             >
-              {isApprove ? (
+              {confirmation ? (
+                <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+              ) : isApprove ? (
                 <ThumbsUp className="w-4 h-4 text-emerald-600" />
               ) : isDelete ? (
                 <Trash2 className="w-4 h-4 text-rose-600" />
@@ -94,7 +104,7 @@ export function ReviewConfirmationModal({
               )}
             </span>
             <h3 id="confirm-modal-title" className="text-sm font-heading font-semibold text-stone-900">
-              {isApprove
+              {confirmation ? confirmation.title : isApprove
                 ? 'Approve Customer Review'
                 : isDelete
                 ? 'Delete Customer Review'
@@ -103,6 +113,7 @@ export function ReviewConfirmationModal({
           </div>
 
           <button
+            ref={closeButton}
             type="button"
             onClick={onClose}
             disabled={isProcessing}
@@ -116,7 +127,7 @@ export function ReviewConfirmationModal({
         {/* Body */}
         <div className="p-5 space-y-3.5 text-xs text-stone-700">
           <p className="leading-relaxed">
-            {isApprove ? (
+            {confirmation ? confirmation.message : isApprove ? (
               <>
                 Are you sure you want to approve the review by{' '}
                 <strong className="text-stone-900 font-semibold">{customerName}</strong> for{' '}
@@ -149,7 +160,7 @@ export function ReviewConfirmationModal({
           </p>
 
           {/* Review snippet */}
-          <div className="p-3 bg-stone-50 rounded-lg border border-stone-200 space-y-1">
+          {!confirmation && <div className="p-3 bg-stone-50 rounded-lg border border-stone-200 space-y-1">
             <span className="text-[10px] uppercase font-bold text-stone-400 block tracking-wider">
               Review Snippet
             </span>
@@ -159,7 +170,7 @@ export function ReviewConfirmationModal({
             <p className="text-stone-600 text-[11px] line-clamp-2 italic">
               &quot;{review.content || review.comment || review.reviewText || review.body}&quot;
             </p>
-          </div>
+          </div>}
 
           {/* Optional reason textarea for rejection */}
           {isReject && (
@@ -192,7 +203,7 @@ export function ReviewConfirmationModal({
           </Button>
 
           <Button
-            variant={isApprove ? 'primary' : 'danger'}
+            variant={isPrimary ? 'primary' : 'danger'}
             size="sm"
             onClick={handleConfirm}
             disabled={isProcessing}
@@ -200,7 +211,7 @@ export function ReviewConfirmationModal({
           >
             {isProcessing ? (
               <Loader2 className="w-3.5 h-3.5 animate-spin" />
-            ) : isApprove ? (
+            ) : isPrimary ? (
               <CheckCircle2 className="w-3.5 h-3.5" />
             ) : isDelete ? (
               <Trash2 className="w-3.5 h-3.5" />
@@ -210,7 +221,7 @@ export function ReviewConfirmationModal({
             <span>
               {isProcessing
                 ? 'Processing...'
-                : isApprove
+                : confirmation ? confirmation.confirmLabel : isApprove
                 ? 'Yes, Approve Review'
                 : isDelete
                 ? 'Yes, Delete Review'

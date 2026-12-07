@@ -23,6 +23,7 @@ export const ROUTES = {
   BANNERS_NEW: '/banners/new',
   BANNERS_EDIT: '/banners/:id/edit',
   REVIEWS: '/reviews',
+  ENQUIRIES: '/enquiries',
   CATEGORIES: '/categories',
   ROOMS: '/rooms',
 };
@@ -47,6 +48,10 @@ export const NAVIGATION_ITEMS = [
   {
     name: 'Reviews',
     path: ROUTES.REVIEWS,
+  },
+  {
+    name: 'Enquiries',
+    path: ROUTES.ENQUIRIES,
   },
   {
     name: 'Promotional Offers',
@@ -373,3 +378,16 @@ export const REVIEW_RATING_FILTERS = [
 ];
 
 
+
+export const ENQUIRY_STATUS_CONFIG = {
+  ENQUIRED: { label: 'Enquired', badgeClass: 'border-blue-200 bg-blue-50 text-blue-800' },
+  ADDRESSING: { label: 'Addressing', badgeClass: 'border-amber-200 bg-amber-50 text-amber-800' },
+  TICKET_CLOSED: { label: 'Ticket Closed', badgeClass: 'border-emerald-200 bg-emerald-50 text-emerald-800' },
+};
+
+export const ENQUIRY_SUBJECT_OPTIONS = [
+  { value: 'general', label: 'General Furniture Inquiry' },
+  { value: 'custom', label: 'Custom Dimensions & Finishes' },
+  { value: 'order', label: 'Order Status & Delivery' },
+  { value: 'warranty', label: 'Warranty & Care Assistance' },
+];

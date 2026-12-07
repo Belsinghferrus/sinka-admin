@@ -1,8 +1,10 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useCallback } from 'react';
+import FilterToolbar from '../../components/ui/FilterToolbar.jsx';
+import useListQuery, { emptyPage } from '../../hooks/useListQuery.js';
+import useDebouncedSearch from '../../hooks/useDebouncedSearch.js';
 import { Link } from 'react-router-dom';
 import {
   ShoppingBag,
-  Search,
   Filter,
   Eye,
   AlertCircle,
@@ -11,7 +13,6 @@ import {
   ChevronRight,
   X,
   Calendar,
-  RotateCcw,
   RefreshCw,
   Phone,
   Mail,
@@ -21,7 +22,6 @@ import {
 } from 'lucide-react';
 import orderService from '../../services/order.service.js';
 import Button from '../../components/ui/Button.jsx';
-import CustomDropdown from '../../components/ui/CustomDropdown.jsx';
 import LoadingIndicator from '../../components/ui/LoadingIndicator.jsx';
 import OrderStatusBadge from '../../components/orders/OrderStatusBadge.jsx';
 import PaymentStatusBadge from '../../components/orders/PaymentStatusBadge.jsx';
@@ -29,14 +29,9 @@ import { ORDER_STATUSES, ROUTES } from '../../constants.js';
 import { formatCurrency } from '../../utils/formatCurrency.js';
 
 export function OrdersListPage() {
-  const [orders, setOrders] = useState([]);
-  const [meta, setMeta] = useState({ total: 0, page: 1, limit: 10, totalPages: 1 });
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState(null);
 
   // Filters & Search state
-  const [search, setSearch] = useState('');
-  const [appliedSearch, setAppliedSearch] = useState('');
+  const { search, setSearch, query, flushSearch } = useDebouncedSearch();
   const [statusFilter, setStatusFilter] = useState('all');
   const [paymentStatusFilter, setPaymentStatusFilter] = useState('all');
   const [startDate, setStartDate] = useState('');
@@ -46,45 +41,17 @@ export function OrdersListPage() {
   // Feedback banner
   const [feedback, setFeedback] = useState(null);
 
-  const fetchOrders = useCallback(
-    async (page = 1) => {
-      setIsLoading(true);
-      setError(null);
-      try {
-        const data = await orderService.getOrders({
-          page,
-          limit: 10,
-          search: appliedSearch,
-          status: statusFilter,
-          paymentStatus: paymentStatusFilter,
-          startDate,
-          endDate,
-          sort,
-        });
-
-        setOrders(data.orders || []);
-        setMeta(data.meta || { total: 0, page: 1, limit: 10, totalPages: 1 });
-      } catch (err) {
-        setError(err.response?.data?.message || err.message || 'Failed to load orders.');
-      } finally {
-        setIsLoading(false);
-      }
-    },
-    [appliedSearch, statusFilter, paymentStatusFilter, startDate, endDate, sort]
-  );
-
-  useEffect(() => {
-    fetchOrders(1);
-  }, [fetchOrders]);
-
-  const handleSearchSubmit = (e) => {
-    e.preventDefault();
-    setAppliedSearch(search.trim());
-  };
+  const load = useCallback((page, signal) =>
+    orderService.getOrders({
+      page, limit: 10, search: query, status: statusFilter, paymentStatus: paymentStatusFilter, startDate, endDate, sort,
+    }, signal), [query, statusFilter, paymentStatusFilter, startDate, endDate, sort]);
+  const { data, error: requestError, pending, initialLoading: isLoading, setPage, refresh } = useListQuery(load);
+  const { orders = [], meta = emptyPage } = data ?? {};
+  const error = requestError?.message;
 
   const handleClearFilters = () => {
     setSearch('');
-    setAppliedSearch('');
+    setPage(1);
     setStatusFilter('all');
     setPaymentStatusFilter('all');
     setStartDate('');
@@ -93,7 +60,7 @@ export function OrdersListPage() {
   };
 
   const hasActiveFilters = Boolean(
-    appliedSearch ||
+    search.trim() ||
       statusFilter !== 'all' ||
       paymentStatusFilter !== 'all' ||
       startDate ||
@@ -148,8 +115,8 @@ export function OrdersListPage() {
           <Button
             variant="outline"
             size="sm"
-            onClick={() => fetchOrders(meta.page)}
-            isLoading={isLoading}
+            onClick={() => refresh()}
+            isLoading={pending}
             icon={RefreshCw}
           >
             Refresh
@@ -190,7 +157,7 @@ export function OrdersListPage() {
           </div>
           <button
             type="button"
-            onClick={() => fetchOrders(meta.page)}
+            onClick={() => refresh()}
             className="underline font-semibold hover:text-red-900 ml-3"
           >
             Retry
@@ -198,115 +165,43 @@ export function OrdersListPage() {
         </div>
       )}
 
-      {/* Filters and Search Bar */}
-      <div className="bg-white rounded-lg border border-stone-200 p-4 shadow-xs space-y-3">
-        {/* Order Lifecycle Status Tabs */}
-        <div className="flex items-center space-x-1 border-b border-stone-100 pb-3 overflow-x-auto text-xs no-scrollbar">
-          <button
-            type="button"
-            onClick={() => setStatusFilter('all')}
-            className={`px-3 py-1.5 rounded-md font-medium transition-colors whitespace-nowrap ${
-              statusFilter === 'all'
-                ? 'bg-stone-900 text-white shadow-xs'
-                : 'text-stone-600 hover:bg-stone-100 hover:text-stone-900'
-            }`}
-          >
-            All Orders
-          </button>
-          {ORDER_STATUSES.map((statusKey) => {
-            const label = statusKey.replace(/_/g, ' ');
-            return (
-              <button
-                key={statusKey}
-                type="button"
-                onClick={() => setStatusFilter(statusKey)}
-                className={`px-3 py-1.5 rounded-md font-medium capitalize transition-colors whitespace-nowrap ${
-                  statusFilter === statusKey
-                    ? 'bg-brand-primary text-white shadow-xs'
-                    : 'text-stone-600 hover:bg-stone-100 hover:text-stone-900'
-                }`}
-              >
-                {label.toLowerCase()}
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Filter Controls Row */}
-        <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 pt-1">
-          {/* Search Input */}
-          <form onSubmit={handleSearchSubmit} className="sm:col-span-5 relative">
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search by order #, customer name, email, phone..."
-              className="w-full pl-9 pr-8 py-2 text-xs sm:text-sm border border-stone-300 rounded-md shadow-2xs focus:outline-none focus:ring-2 focus:ring-brand-primary/20 focus:border-brand-primary"
-            />
-            <Search className="w-4 h-4 text-stone-400 absolute left-3 top-2.5 pointer-events-none" />
-            {search && (
-              <button
-                type="button"
-                onClick={() => {
-                  setSearch('');
-                  setAppliedSearch('');
-                }}
-                className="absolute right-2.5 top-2.5 text-stone-400 hover:text-stone-600"
-                aria-label="Clear search"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            )}
-          </form>
-
-          {/* Payment Status Dropdown */}
-          <div className="sm:col-span-3">
-            <CustomDropdown
-              aria-label="Filter by payment status"
-              value={paymentStatusFilter}
-              onChange={setPaymentStatusFilter}
-              options={[
-                { value: 'all', label: 'All Payment Statuses' },
-                { value: 'PAID', label: 'Paid' },
-                { value: 'PENDING', label: 'Payment Pending' },
-                { value: 'FAILED', label: 'Failed' },
-                { value: 'REFUND_PENDING', label: 'Refund Pending' },
-                { value: 'REFUNDED', label: 'Refunded' },
-              ]}
-            />
-          </div>
-
-          {/* Sort By Dropdown */}
-          <div className="sm:col-span-4 flex items-center space-x-2">
-            <div className="min-w-0 flex-1">
-              <CustomDropdown
-                aria-label="Sort orders"
-                value={sort}
-                onChange={setSort}
-                options={[
-                  { value: 'createdAt:desc', label: 'Newest First' },
-                  { value: 'createdAt:asc', label: 'Oldest First' },
-                  { value: 'pricing.totalAmount:desc', label: 'Amount: High to Low' },
-                  { value: 'pricing.totalAmount:asc', label: 'Amount: Low to High' },
-                  { value: 'orderNumber:asc', label: 'Order Number: A-Z' },
-                ]}
-              />
-            </div>
-
-            {hasActiveFilters && (
-              <button
-                type="button"
-                onClick={handleClearFilters}
-                className="inline-flex items-center px-2.5 py-2 text-xs font-medium text-stone-600 bg-stone-100 hover:bg-stone-200 rounded-md transition-colors shrink-0"
-                title="Reset all filters"
-              >
-                <RotateCcw className="w-3.5 h-3.5 mr-1" />
-                Reset
-              </button>
-            )}
-          </div>
-        </div>
-
+      <FilterToolbar
+        tabs={{
+          label: 'Order status filters',
+          value: statusFilter,
+          onChange: setStatusFilter,
+          options: [
+            { value: 'all', label: 'All Orders' },
+            ...ORDER_STATUSES.map((value) => ({ value, label: value.toLowerCase().replaceAll('_', ' ').replace(/\b\w/g, (letter) => letter.toUpperCase()) })),
+          ],
+        }}
+        search={{ label: 'Search orders', placeholder: 'Search by order #, customer name, email, phone...', value: search, onChange: setSearch, onApply: flushSearch }}
+        filters={[{
+          label: 'Filter by payment status', value: paymentStatusFilter, onChange: setPaymentStatusFilter,
+          options: [
+            { value: 'all', label: 'All Payment Statuses' },
+            { value: 'PAID', label: 'Paid' },
+            { value: 'PENDING', label: 'Payment Pending' },
+            { value: 'FAILED', label: 'Failed' },
+            { value: 'REFUND_PENDING', label: 'Refund Pending' },
+            { value: 'REFUNDED', label: 'Refunded' },
+          ],
+        }]}
+        sort={{
+          label: 'Sort orders', value: sort, onChange: setSort,
+          options: [
+            { value: 'createdAt:desc', label: 'Newest First' },
+            { value: 'createdAt:asc', label: 'Oldest First' },
+            { value: 'pricing.totalAmount:desc', label: 'Amount: High to Low' },
+            { value: 'pricing.totalAmount:asc', label: 'Amount: Low to High' },
+            { value: 'orderNumber:asc', label: 'Order Number: A-Z' },
+          ],
+        }}
+        count={data?.meta?.total}
+        pending={pending}
+        canReset={hasActiveFilters}
+        onReset={handleClearFilters}
+      >
         {/* Date Range Row */}
         <div className="pt-2 border-t border-stone-100 flex flex-wrap items-center gap-3 text-xs text-stone-600">
           <div className="flex items-center space-x-1.5 font-medium text-stone-700">
@@ -314,13 +209,14 @@ export function OrdersListPage() {
             <span>Date Range:</span>
           </div>
 
-          <div className="flex items-center space-x-2">
+          <div className="flex flex-wrap items-center gap-2">
             <div className="flex items-center space-x-1">
               <span className="text-[11px] text-stone-400">From</span>
               <input
                 type="date"
                 value={startDate}
-                onChange={(e) => setStartDate(e.target.value)}
+                max={endDate || undefined}
+                onChange={(e) => { flushSearch(); setStartDate(e.target.value); }}
                 className="px-2.5 py-1 text-xs border border-stone-300 rounded-md bg-white focus:outline-none focus:ring-1 focus:ring-brand-primary"
                 aria-label="Start Date"
               />
@@ -331,7 +227,8 @@ export function OrdersListPage() {
               <input
                 type="date"
                 value={endDate}
-                onChange={(e) => setEndDate(e.target.value)}
+                min={startDate || undefined}
+                onChange={(e) => { flushSearch(); setEndDate(e.target.value); }}
                 className="px-2.5 py-1 text-xs border border-stone-300 rounded-md bg-white focus:outline-none focus:ring-1 focus:ring-brand-primary"
                 aria-label="End Date"
               />
@@ -341,6 +238,7 @@ export function OrdersListPage() {
               <button
                 type="button"
                 onClick={() => {
+                  flushSearch();
                   setStartDate('');
                   setEndDate('');
                 }}
@@ -351,10 +249,10 @@ export function OrdersListPage() {
             )}
           </div>
         </div>
-      </div>
+      </FilterToolbar>
 
       {/* Orders Table Card */}
-      <div className="bg-white rounded-lg border border-stone-200 shadow-xs overflow-hidden">
+      <div className="bg-white rounded-lg border border-stone-200 shadow-xs overflow-hidden" aria-busy={pending}>
         {isLoading ? (
           <div className="py-16">
             <LoadingIndicator message="Loading customer orders..." size="md" />
@@ -372,11 +270,6 @@ export function OrdersListPage() {
                 ? 'No customer orders match the selected filters or search terms. Try loosening your criteria.'
                 : 'No orders have been recorded in the system yet.'}
             </p>
-            {hasActiveFilters && (
-              <Button variant="outline" size="sm" onClick={handleClearFilters} icon={RotateCcw}>
-                Reset Filters
-              </Button>
-            )}
           </div>
         ) : (
           <div className="overflow-x-auto">
@@ -529,8 +422,8 @@ export function OrdersListPage() {
             <div className="flex items-center space-x-1">
               <button
                 type="button"
-                onClick={() => fetchOrders(meta.page - 1)}
-                disabled={meta.page <= 1}
+                onClick={() => setPage(meta.page - 1)}
+                disabled={pending || meta.page <= 1}
                 className="px-2.5 py-1.5 border border-stone-300 rounded-md bg-white text-stone-700 hover:bg-stone-100 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
                 aria-label="Previous page"
               >
@@ -543,8 +436,8 @@ export function OrdersListPage() {
 
               <button
                 type="button"
-                onClick={() => fetchOrders(meta.page + 1)}
-                disabled={meta.page >= meta.totalPages}
+                onClick={() => setPage(meta.page + 1)}
+                disabled={pending || meta.page >= meta.totalPages}
                 className="px-2.5 py-1.5 border border-stone-300 rounded-md bg-white text-stone-700 hover:bg-stone-100 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
                 aria-label="Next page"
               >

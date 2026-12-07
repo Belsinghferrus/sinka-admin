@@ -1,9 +1,11 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useCallback } from 'react';
+import FilterToolbar from '../../components/ui/FilterToolbar.jsx';
+import useListQuery, { emptyPage } from '../../hooks/useListQuery.js';
+import useDebouncedSearch from '../../hooks/useDebouncedSearch.js';
 import { Link } from 'react-router-dom';
 import {
   Package,
   Plus,
-  Search,
   Filter,
   Eye,
   Edit2,
@@ -21,33 +23,29 @@ import {
 import productService from '../../services/product.service.js';
 import categoryService from '../../services/category.service.js';
 import Button from '../../components/ui/Button.jsx';
-import CustomDropdown from '../../components/ui/CustomDropdown.jsx';
 import { useRoomOptions } from '../../hooks/useRoomOptions.js';
 import LoadingIndicator from '../../components/ui/LoadingIndicator.jsx';
 import ProductDetailModal from '../../components/products/ProductDetailModal.jsx';
 import { PRODUCT_CATEGORIES, ROUTES } from '../../constants.js';
 import { formatCurrency } from '../../utils/formatCurrency.js';
 
+const loadCategories = (_page, signal) => categoryService.getCategories('all', signal);
+
 export function ProductsListPage() {
-  const [products, setProducts] = useState([]);
-  const [meta, setMeta] = useState({ total: 0, page: 1, limit: 10, totalPages: 1 });
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState(null);
+  const [actionError, setError] = useState(null);
 
   // Filters & Search state
-  const [search, setSearch] = useState('');
-  const [appliedSearch, setAppliedSearch] = useState('');
+  const { search, setSearch, query, flushSearch } = useDebouncedSearch();
   const [category, setCategory] = useState('all');
   const [categoryId, setCategoryId] = useState('all');
   const [subcategoryId, setSubcategoryId] = useState('all');
   const [roomId, setRoomId] = useState('all');
   const roomOptions = useRoomOptions('all');
-  const [mainCategories, setMainCategories] = useState([]);
-  const [subcategories, setSubcategories] = useState([]);
+  const categoryOptions = useListQuery(loadCategories);
+  const { categories: mainCategories = [], subcategories = [] } = categoryOptions.data ?? {};
   const [statusFilter, setStatusFilter] = useState('all'); // 'all' | 'active' | 'inactive' | 'featured'
   const [sort, setSort] = useState('createdAt:desc');
-  const catalogueRequest = useRef(null);
-  const hasFilters = Boolean(appliedSearch || categoryId !== 'all' || subcategoryId !== 'all'
+  const hasFilters = Boolean(search.trim() || categoryId !== 'all' || subcategoryId !== 'all'
     || roomId !== 'all' || statusFilter !== 'all' || sort !== 'createdAt:desc');
 
   // Deletion modal state
@@ -62,66 +60,19 @@ export function ProductsListPage() {
 
   const matchingSubcategories = subcategories.filter((sub) => String(sub.parentId) === String(categoryId));
 
-  useEffect(() => {
-    categoryService.getCategories('all').then((data) => {
-      setMainCategories(data.categories || []);
-      setSubcategories(data.subcategories || []);
-    }).catch(() => {});
-  }, []);
-
-  const fetchProducts = useCallback(
-    async (page = 1) => {
-      catalogueRequest.current?.abort();
-      const request = new AbortController();
-      catalogueRequest.current = request;
-      setIsLoading(true);
-      setError(null);
-      try {
-        let isActiveParam = 'all';
-        let isFeaturedParam = 'all';
-
-        if (statusFilter === 'active') isActiveParam = 'true';
-        if (statusFilter === 'inactive') isActiveParam = 'false';
-        if (statusFilter === 'featured') isFeaturedParam = 'true';
-
-        const data = await productService.getProducts({
-          page,
-          limit: 10,
-          search: appliedSearch,
-          category,
-          categoryId,
-          subcategoryId,
-          roomId,
-          isActive: isActiveParam,
-          isFeatured: isFeaturedParam,
-          sort,
-        }, request.signal);
-
-        if (request.signal.aborted) return;
-        setProducts(data.products);
-        setMeta(data.meta);
-      } catch (err) {
-        if (!request.signal.aborted) setError(err.message || 'Failed to load catalogue products.');
-      } finally {
-        if (!request.signal.aborted) setIsLoading(false);
-      }
-    },
-    [appliedSearch, category, categoryId, subcategoryId, roomId, statusFilter, sort]
-  );
-
-  useEffect(() => {
-    fetchProducts(1);
-    return () => catalogueRequest.current?.abort();
-  }, [fetchProducts]);
-
-  const handleSearchSubmit = (e) => {
-    e.preventDefault();
-    setAppliedSearch(search.trim());
-  };
+  const load = useCallback((page, signal) =>
+    productService.getProducts({
+      page, limit: 10, search: query, category, categoryId, subcategoryId, roomId,
+      isActive: statusFilter === 'active' ? 'true' : statusFilter === 'inactive' ? 'false' : 'all',
+      isFeatured: statusFilter === 'featured' ? 'true' : 'all', sort,
+    }, signal), [query, category, categoryId, subcategoryId, roomId, statusFilter, sort]);
+  const { data, error: requestError, pending, initialLoading: isLoading, setPage, refresh } = useListQuery(load);
+  const { products = [], meta = emptyPage } = data ?? {};
+  const error = actionError || requestError?.message;
 
   const handleClearFilters = () => {
     setSearch('');
-    setAppliedSearch('');
+    setPage(1);
     setCategory('all');
     setCategoryId('all');
     setSubcategoryId('all');
@@ -140,7 +91,7 @@ export function ProductsListPage() {
       setFeedback(`Product "${deleteCandidate.name}" deleted successfully.`);
       setDeleteCandidate(null);
       setTimeout(() => setFeedback(null), 4000);
-      fetchProducts(meta.page);
+      refresh();
     } catch (err) {
       setError(err.message || 'Failed to delete product.');
     } finally {
@@ -203,7 +154,7 @@ export function ProductsListPage() {
           </div>
           <button
             type="button"
-            onClick={() => fetchProducts(meta.page)}
+            onClick={() => refresh()}
             className="underline font-semibold hover:text-red-900 ml-3"
           >
             Retry
@@ -211,146 +162,70 @@ export function ProductsListPage() {
         </div>
       )}
 
-      {/* Filter and Search Bar */}
-      <div className="bg-white rounded-lg border border-stone-200 p-4 shadow-xs space-y-3">
-        {/* Status Filter Tabs */}
-        <div className="flex items-center space-x-1 border-b border-stone-100 pb-3 overflow-x-auto text-xs">
-          {[
-            { id: 'all', label: 'All Products' },
-            { id: 'active', label: 'Active' },
-            { id: 'inactive', label: 'Inactive' },
-            { id: 'featured', label: 'Featured' },
-          ].map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setStatusFilter(tab.id)}
-              className={`px-3 py-1.5 rounded-md font-medium transition-colors whitespace-nowrap ${
-                statusFilter === tab.id
-                  ? 'bg-stone-900 text-white shadow-xs'
-                  : 'text-stone-600 hover:bg-stone-100 hover:text-stone-900'
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
-
-        {/* Search & Selectors */}
-        <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
-          {/* Search Input */}
-          <form onSubmit={handleSearchSubmit} className="sm:col-span-11 relative">
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search products by name, description, SKU..."
-              className="w-full pl-9 pr-8 py-2 text-xs sm:text-sm border border-stone-300 rounded-md shadow-2xs focus:outline-none focus:ring-2 focus:ring-brand-primary/20 focus:border-brand-primary"
-            />
-            <Search className="w-4 h-4 text-stone-400 absolute left-3 top-2.5 pointer-events-none" />
-            {search && (
-              <button
-                type="button"
-                onClick={() => {
-                  setSearch('');
-                  setAppliedSearch('');
-                }}
-                className="absolute right-2.5 top-2.5 text-stone-400 hover:text-stone-600"
-                aria-label="Clear search"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            )}
-          </form>
-
-          {hasFilters && (
-            <div className="sm:col-span-1 flex items-center">
-              <button
-                type="button"
-                onClick={handleClearFilters}
-                className="w-full p-2 text-stone-500 hover:text-stone-800 hover:bg-stone-100 rounded-md transition-colors flex items-center justify-center"
-                title="Reset all filters"
-                aria-label="Reset all filters"
-              >
-                <RotateCcw className="w-4 h-4" />
-              </button>
-            </div>
-          )}
-
-          {/* Category Dropdown */}
-          <div className="sm:col-span-3">
-            <CustomDropdown
-              aria-label="Filter by category"
-              value={categoryId}
-              searchable
-              options={[
-                { value: 'all', label: 'All Categories' },
-                ...mainCategories.map((cat) => ({ value: cat._id || cat.id, label: cat.name })),
-              ]}
-              onChange={(nextId) => {
-                setCategoryId(nextId);
-                if (!subcategories.some((sub) => (sub._id || sub.id) === subcategoryId && String(sub.parentId) === String(nextId))) {
-                  setSubcategoryId('all');
-                }
-                const selected = mainCategories.find((item) => (item._id || item.id) === nextId);
-                setCategory(selected?.slug || 'all');
-              }}
-            />
-          </div>
-
-          <div className="sm:col-span-3">
-            <CustomDropdown
-              aria-label="Filter by subcategory"
-              value={subcategoryId}
-              onChange={setSubcategoryId}
-              disabled={categoryId === 'all' || !matchingSubcategories.length}
-              searchable
-              options={[
-                { value: 'all', label: 'All Subcategories' },
-                ...matchingSubcategories.map((sub) => ({ value: sub._id || sub.id, label: sub.name })),
-              ]}
-            />
-          </div>
-
-          <div className="sm:col-span-3">
-            <CustomDropdown
-              aria-label="Filter by room"
-              value={roomId}
-              onChange={setRoomId}
-              isLoading={roomOptions.loading}
-              error={roomOptions.error}
-              searchable
-              options={[
-                { value: 'all', label: 'All Rooms' },
-                ...roomOptions.rooms.map((room) => ({
-                  value: room._id, label: `${room.name}${room.isActive ? '' : ' (Inactive)'}`,
-                })),
-              ]}
-            />
-            {roomOptions.error && <Button size="sm" variant="outline" className="mt-2" onClick={roomOptions.retry}>Retry rooms</Button>}
-          </div>
-
-          {/* Sort Dropdown */}
-          <div className="sm:col-span-3">
-            <CustomDropdown
-              aria-label="Sort products"
-              value={sort}
-              onChange={setSort}
-              options={[
-                { value: 'createdAt:desc', label: 'Newest First' },
-                { value: 'price:asc', label: 'Price: Low to High' },
-                { value: 'price:desc', label: 'Price: High to Low' },
-                { value: 'stock:asc', label: 'Stock: Low to High' },
-                { value: 'name:asc', label: 'Name: A to Z' },
-              ]}
-            />
-          </div>
-
-        </div>
-      </div>
+      <FilterToolbar
+        tabs={{
+          label: 'Product status filters', value: statusFilter, onChange: setStatusFilter,
+          options: [
+            { value: 'all', label: 'All Products' }, { value: 'active', label: 'Active' },
+            { value: 'inactive', label: 'Inactive' }, { value: 'featured', label: 'Featured' },
+          ],
+        }}
+        search={{ label: 'Search products', placeholder: 'Search products by name, description, SKU...', value: search, onChange: setSearch, onApply: flushSearch }}
+        filters={[
+          {
+            label: 'Filter by category', value: categoryId, searchable: true,
+            isLoading: categoryOptions.pending,
+            error: categoryOptions.error?.message,
+            action: categoryOptions.error && <Button size="sm" variant="outline" className="mt-2" onClick={categoryOptions.refresh}>Retry categories</Button>,
+            options: [
+              { value: 'all', label: 'All Categories' },
+              ...mainCategories.map((item) => ({ value: item._id || item.id, label: item.name })),
+            ],
+            onChange: (nextId) => {
+              setCategoryId(nextId);
+              if (!subcategories.some((sub) => (sub._id || sub.id) === subcategoryId && String(sub.parentId) === String(nextId))) {
+                setSubcategoryId('all');
+              }
+              const selected = mainCategories.find((item) => (item._id || item.id) === nextId);
+              setCategory(selected?.slug || 'all');
+            },
+          },
+          {
+            label: 'Filter by subcategory', value: subcategoryId, onChange: setSubcategoryId,
+            disabled: categoryId === 'all' || !matchingSubcategories.length, searchable: true,
+            options: [
+              { value: 'all', label: 'All Subcategories' },
+              ...matchingSubcategories.map((sub) => ({ value: sub._id || sub.id, label: sub.name })),
+            ],
+          },
+          {
+            label: 'Filter by room', value: roomId, onChange: setRoomId,
+            isLoading: roomOptions.loading, error: roomOptions.error, searchable: true,
+            options: [
+              { value: 'all', label: 'All Rooms' },
+              ...roomOptions.rooms.map((room) => ({ value: room._id, label: `${room.name}${room.isActive ? '' : ' (Inactive)'}` })),
+            ],
+            action: roomOptions.error && <Button size="sm" variant="outline" className="mt-2" onClick={roomOptions.retry}>Retry rooms</Button>,
+          },
+        ]}
+        sort={{
+          label: 'Sort products', value: sort, onChange: setSort,
+          options: [
+            { value: 'createdAt:desc', label: 'Newest First' },
+            { value: 'price:asc', label: 'Price: Low to High' },
+            { value: 'price:desc', label: 'Price: High to Low' },
+            { value: 'stock:asc', label: 'Stock: Low to High' },
+            { value: 'name:asc', label: 'Name: A to Z' },
+          ],
+        }}
+        count={data?.meta?.total}
+        pending={pending}
+        canReset={hasFilters}
+        onReset={handleClearFilters}
+      />
 
       {/* Products Table Card */}
-      <div className="bg-white rounded-lg border border-stone-200 shadow-xs overflow-hidden">
+      <div className="bg-white rounded-lg border border-stone-200 shadow-xs overflow-hidden" aria-busy={pending}>
         {isLoading ? (
           <div className="py-20 flex flex-col items-center justify-center space-y-3">
             <LoadingIndicator size="lg" message="Loading product catalogue..." />
@@ -368,16 +243,7 @@ export function ProductsListPage() {
                 ? 'Try adjusting your search criteria or resetting the applied filters.'
                 : 'Get started by adding your first furniture product to the catalogue.'}
             </p>
-            {hasFilters ? (
-              <button
-                type="button"
-                onClick={handleClearFilters}
-                className="inline-flex items-center space-x-1.5 px-3 py-1.5 text-xs font-semibold text-brand-primary bg-brand-primary/10 rounded-md hover:bg-brand-primary/20 transition-colors"
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-                <span>Reset Filters</span>
-              </button>
-            ) : (
+            {!(hasFilters) && (
               <Button to={ROUTES.PRODUCTS_NEW} variant="primary" size="sm" icon={Plus}>
                 Add First Product
               </Button>
@@ -559,8 +425,8 @@ export function ProductsListPage() {
             <div className="flex items-center space-x-1">
               <button
                 type="button"
-                onClick={() => fetchProducts(meta.page - 1)}
-                disabled={meta.page <= 1}
+                onClick={() => setPage(meta.page - 1)}
+                disabled={pending || meta.page <= 1}
                 className="px-2.5 py-1.5 border border-stone-300 rounded-md bg-white text-stone-700 hover:bg-stone-100 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
                 aria-label="Previous page"
               >
@@ -573,8 +439,8 @@ export function ProductsListPage() {
 
               <button
                 type="button"
-                onClick={() => fetchProducts(meta.page + 1)}
-                disabled={meta.page >= meta.totalPages}
+                onClick={() => setPage(meta.page + 1)}
+                disabled={pending || meta.page >= meta.totalPages}
                 className="px-2.5 py-1.5 border border-stone-300 rounded-md bg-white text-stone-700 hover:bg-stone-100 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
                 aria-label="Next page"
               >

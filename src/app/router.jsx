@@ -10,6 +10,7 @@ import OffersListPage from '../pages/offers/OffersListPage.jsx';
 import OfferFormPage from '../pages/offers/OfferFormPage.jsx';
 import BannersListPage from '../pages/banners/BannersListPage.jsx';
 import BannerFormPage from '../pages/banners/BannerFormPage.jsx';
+import EnquiriesPage from '../pages/enquiries/EnquiriesPage.jsx';
 import ReviewsListPage from '../pages/reviews/ReviewsListPage.jsx';
 import NotFoundPage from '../pages/NotFoundPage.jsx';
 import CategoriesPage from '../pages/categories/CategoriesPage.jsx';
@@ -92,6 +93,10 @@ export const router = createBrowserRouter([
       {
         path: ROUTES.REVIEWS,
         element: <ReviewsListPage />,
+      },
+      {
+        path: ROUTES.ENQUIRIES,
+        element: <EnquiriesPage />,
       },
     ],
   },
