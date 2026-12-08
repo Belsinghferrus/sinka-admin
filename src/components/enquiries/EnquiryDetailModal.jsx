@@ -84,8 +84,11 @@ export default function EnquiryDetailModal({
                 {[
                   ['Customer name', enquiry.name],
                   ['Email address', enquiry.email],
+                  ['Mobile number', enquiry.mobileNumber || 'Not provided'],
+                  ['Location', enquiry.location || 'Not provided'],
                   ['Enquiry type', subjectLabel(enquiry.subject)],
-                  ['Received', <time dateTime={enquiry.createdAt}>{formatDate(enquiry.createdAt)}</time>],
+                  ['Received date', <time dateTime={enquiry.createdAt}>{formatDate(enquiry.createdAt)}</time>],
+                  ['Last updated', <time dateTime={enquiry.updatedAt}>{formatDate(enquiry.updatedAt)}</time>],
                 ].map(([label, value]) => (
                   <div key={label} className="min-w-0">
                     <dt className="text-xs text-stone-500">{label}</dt>

@@ -19,7 +19,7 @@ const statusOptions = [
 ];
 const subjectOptions = [{ value: '', label: 'All enquiry types' }, ...ENQUIRY_SUBJECT_OPTIONS];
 const sortOptions = [{ value: 'newest', label: 'Newest first' }, { value: 'oldest', label: 'Oldest first' }];
-const columns = ['Enquiry ID', 'Customer Name', 'Email Address', 'Subject / Enquiry Type', 'Received Date', 'Status', 'Actions'];
+const columns = ['Enquiry ID', 'Customer Name', 'Email Address', 'Mobile Number', 'Location', 'Subject / Enquiry Type', 'Received Date', 'Status', 'Actions'];
 const summaryCards = [
   ['total', 'Total Enquiries'],
   ...Object.entries(ENQUIRY_STATUS_CONFIG).map(([key, { label }]) => [key, label]),
@@ -143,7 +143,7 @@ export default function EnquiriesPage() {
       </dl>
 
       <FilterToolbar
-        search={{ label: 'Search enquiries', placeholder: 'Search name, email, reference or subject', value: search, onChange: setSearch, onApply: flushSearch, maxLength: 120 }}
+        search={{ label: 'Search enquiries', placeholder: 'Search name, email, mobile, location, reference or type', value: search, onChange: setSearch, onApply: flushSearch, maxLength: 120 }}
         filters={[
           { label: 'Filter by status', value: status, options: statusOptions, onChange: (value) => applyFilter({ status: value }) },
           { label: 'Filter by enquiry type', value: subject, options: subjectOptions, onChange: (value) => applyFilter({ subject: value }) },
@@ -176,6 +176,8 @@ export default function EnquiriesPage() {
                         <th scope="row" className="whitespace-nowrap px-4 py-3 font-medium text-stone-900">{enquiry.enquiryNumber}</th>
                         <td className="max-w-40 truncate px-4 py-3" title={enquiry.name}>{enquiry.name}</td>
                         <td className="max-w-48 truncate px-4 py-3" title={enquiry.email}>{enquiry.email}</td>
+                        <td className="whitespace-nowrap px-4 py-3 tabular-nums">{enquiry.mobileNumber || 'Not provided'}</td>
+                        <td className="max-w-40 truncate px-4 py-3" title={enquiry.location}>{enquiry.location || 'Not provided'}</td>
                         <td className="max-w-52 truncate px-4 py-3" title={subjectLabel(enquiry.subject)}>{subjectLabel(enquiry.subject)}</td>
                         <td className="whitespace-nowrap px-4 py-3 text-stone-600">{formatDate(enquiry.createdAt)}</td>
                         <td className="px-4 py-3"><EnquiryStatusBadge status={enquiry.status} /></td>
