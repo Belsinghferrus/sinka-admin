@@ -53,3 +53,6 @@ dist-ssr
 *_STRUCTURE_REPORT.txt
 *_STRUCTURE_REPORT.md
 
+
+# Cloudflare Wrangler local state
+.wrangler/
